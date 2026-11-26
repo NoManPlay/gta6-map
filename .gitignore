@@ -1,0 +1,7 @@
+node_modules
+dist
+public/tiles/day
+public/data/gtadb-landmarks-raw.json
+tsconfig.tsbuildinfo
+.DS_Store
+.env.local

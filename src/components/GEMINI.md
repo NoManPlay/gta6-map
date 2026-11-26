@@ -1,0 +1,14 @@
+# components/
+> L2 | Parent: ../GEMINI.md
+
+## 成员清单
+- `gtaBlipIcons.tsx`: 28 种 GTA VI 实机雷达剪影 SVG 图标源与 `CUSTOM_PIN_COLORS` 色板，提供 React 组件 `BlipSvgIcon` 与 Leaflet 内联标记构造 `getBlipSvgMarkup`
+- `mapMarkers.ts`: GTA VI 优先度分层显示（LOD 1/2/3）与屏幕像素邻近优先叠堆规划器（主图标配 `.gta-stack-badge` `+N` 角标），提供防 XSS 转义的雷达图标、无边框区域字体、自定义路标与测距节点 DivIcon
+- `MapToolOverlays.tsx`: 测距浮动面板（含超跑 260 km/h 与直升机 210 km/h 耗时估算）、路标放置提示条、高密叠堆提示与自定义路标表单
+- `MapCanvas.tsx`: 全屏 Leaflet `L.CRS.Simple` 丝滑连续缩放画布，采用增量标记协调与视图模式零重建切换，挂载官方瓦片、米制/调试叠加层与 rAF 节流光标遥测
+- `Sidebar.tsx`: 左侧 344px GTA VI 暂停菜单风格地图图例工作台（顶部渐变条、单层分割线排版），提供 9 大核心分类点击展开距视口最近 5 处地点、区域下钻树（含 Z6 微距）与路标档案
+- `MapControlsBar.tsx`: 右上角单行紧凑控制栏（官方实景 / 暗夜 / 高对比分段切换 + 测距 / 路标 / 图层工具组），并将自定义瓦片 URL 表单完整收进图层弹出面板
+- `PoiDetailDrawer.tsx`: 右侧/底部无胶囊墙 GTA VI 地点情报卡，以纯文字键值行展示区域、坐标、分类与室内状态，含探索切换、Z6 微距、左侧天蓝竖线现实佛罗里达原型对照与附近 3 处真实地标
+- `TelemetryFooter.tsx`: 底部紧凑制图遥测栏，展示实时游戏坐标、最近真实区域街区、Zoom 与 m/px 比例尺、动态米制刻度条、缩放重置控制与 CC BY 4.0 合规署名
+
+[PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md

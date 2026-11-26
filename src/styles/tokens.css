@@ -1,0 +1,41 @@
+/*
+ * [INPUT]: 无外部依赖
+ * [OUTPUT]: 定义列奥尼达日落暗夜（Leonida Sunset Noir）制图色板、字体排印与动效 CSS 变量
+ * [POS]: 全局样式令牌源文件，供 src/styles/global.css 与各组件引用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
+ */
+
+:root {
+  --bg-canvas: #2f90b0;
+  --surface-hud: rgba(8, 12, 22, 0.90);
+  --surface-hud-solid: #080c16;
+  --surface-elevated: rgba(16, 23, 38, 0.94);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --surface-active: rgba(255, 59, 141, 0.16);
+
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --accent-primary: #ff3b8d;
+  --accent-primary-hover: #ff5da1;
+  --accent-sunset: #fb923c;
+  --accent-teal: #2dd4bf;
+  --accent-amber: #fbbf24;
+  --accent-sky: #38bdf8;
+  --accent-danger: #f87171;
+
+  --font-display: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  --font-sans: 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+
+  --text-sm: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-heading: 1rem;
+
+  --radius-panel: 12px;
+  --radius-control: 8px;
+  --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
