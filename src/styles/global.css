@@ -1,0 +1,216 @@
+/*
+ * [INPUT]: 依赖 tailwindcss、leaflet/dist/leaflet.css 与 ./tokens.css
+ * [OUTPUT]: 提供全屏地图容器样式、GPU 丝滑缩放合成、GTA VI 日落暗夜 HUD 表面、雷达图标剪影、四角准星与无边框地图文字排版
+ * [POS]: 应用级全局样式入口，被 src/main.tsx 引入
+ * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
+ */
+
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+@import "./tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel {
+  background-color: var(--surface-hud);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 20px 48px rgba(2, 6, 16, 0.62);
+}
+
+.gta-accent-bar {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, #ff3b8d 0%, #fb923c 52%, #2dd4bf 100%);
+}
+
+.hud-transition {
+  transition-property: transform, opacity, background-color, border-color, color;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out-smooth);
+}
+
+/* 自定义深色滚动条 */
+.hud-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.hud-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.hud-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+.hud-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Leaflet 容器与官方海域底色对齐 RGB(47, 144, 176)，确保 GPU 缩放合成零抖动 */
+.leaflet-container {
+  background-color: #2f90b0 !important;
+  font-family: var(--font-sans) !important;
+  outline: none;
+}
+
+.leaflet-zoom-animated {
+  will-change: transform;
+}
+
+.gtadb-tile-img {
+  image-rendering: auto;
+  backface-visibility: hidden;
+}
+
+/* 仅对瓦片层应用暗夜/高对比护眼滤镜，确保上方 GTA VI 雷达图标与 HUD 保持锐利 */
+.map-mode-night.leaflet-container {
+  background-color: #0e2433 !important;
+}
+
+.map-mode-night .leaflet-tile-pane {
+  filter: brightness(0.76) contrast(1.16) saturate(0.86) hue-rotate(8deg);
+}
+
+.map-mode-contrast .leaflet-tile-pane {
+  filter: contrast(1.22) saturate(1.15) brightness(0.96);
+}
+
+.leaflet-tooltip.leonida-tooltip {
+  background-color: var(--surface-hud-solid);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.leonida-tooltip::before {
+  border-top-color: var(--border-strong);
+}
+
+/* GTA VI 雷达剪影图标（硬朗暗色轮廓阴影，悬停微放大） */
+.gta-blip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 1.5px rgba(4, 7, 15, 0.96))
+    drop-shadow(0 3px 8px rgba(4, 7, 15, 0.65));
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out-smooth);
+}
+
+.gta-blip-wrap:hover {
+  transform: scale(1.14);
+}
+
+/* 选中状态四角锁定准星 [ + ] */
+.gta-reticle {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  background:
+    linear-gradient(#ff3b8d, #ff3b8d) left top / 7px 2px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) left top / 2px 7px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) right top / 7px 2px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) right top / 2px 7px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) left bottom / 7px 2px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) left bottom / 2px 7px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) right bottom / 7px 2px no-repeat,
+    linear-gradient(#ff3b8d, #ff3b8d) right bottom / 2px 7px no-repeat;
+  animation: reticle-lock 1.5s var(--ease-out-smooth) infinite;
+}
+
+@keyframes reticle-lock {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 0.72;
+  }
+}
+
+/* 主图标右上角紧凑叠加角标（替代丑陋大数字气泡） */
+.gta-stack-badge {
+  position: absolute;
+  right: -7px;
+  top: -6px;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background-color: #080c16;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+/* 无边框 GTA VI 制图区域字体（清晰暗光晕，绝不遮挡底图） */
+.gta-region-text {
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  text-align: center;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  text-shadow:
+    0 1px 2px rgba(4, 7, 15, 0.98),
+    0 0 8px rgba(4, 7, 15, 0.88),
+    0 2px 14px rgba(4, 7, 15, 0.72);
+  transition-property: transform, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out-smooth);
+}
+
+.gta-region-text:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-transition,
+  .gta-blip-wrap,
+  .gta-region-text {
+    transition-duration: 0.01ms !important;
+  }
+  .gta-reticle {
+    animation: none !important;
+  }
+}

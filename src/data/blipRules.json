@@ -1,0 +1,204 @@
+{
+  "rules": [
+    {
+      "tags": ["#safehouse"],
+      "category": "personal",
+      "blipType": "safehouse",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#guns"],
+      "category": "weapons_crime",
+      "blipType": "gun",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#fence", "fence"],
+      "category": "weapons_crime",
+      "blipType": "fence",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#modshop", "#pay'n'spray", "#bikeshop"],
+      "category": "vehicle_services",
+      "blipType": "modshop",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#nightclub"],
+      "category": "food_nightlife",
+      "blipType": "nightclub",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#stripclub"],
+      "category": "food_nightlife",
+      "blipType": "stripclub",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#racetrack"],
+      "category": "activities",
+      "blipType": "racetrack",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#airport", "#airbase", "#blimp"],
+      "category": "transport",
+      "blipType": "airport",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#marina"],
+      "category": "transport",
+      "blipType": "marina",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#police", "#jail"],
+      "category": "emergency_gov",
+      "blipType": "police",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#hospital"],
+      "category": "emergency_gov",
+      "blipType": "hospital",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["events"],
+      "category": "landmarks_events",
+      "blipType": "event",
+      "lodPriority": 1
+    },
+    {
+      "tags": ["#gas"],
+      "category": "vehicle_services",
+      "blipType": "gas",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#carwash"],
+      "category": "vehicle_services",
+      "blipType": "carwash",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["hotel"],
+      "category": "personal",
+      "blipType": "hotel",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#clothes", "#shoes", "#jewelry"],
+      "category": "shops_style",
+      "blipType": "clothes",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#hair"],
+      "category": "shops_style",
+      "blipType": "hair",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#tattoos"],
+      "category": "shops_style",
+      "blipType": "tattoo",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#electronics"],
+      "category": "shops_style",
+      "blipType": "electronics",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#bar", "#drinks"],
+      "category": "food_nightlife",
+      "blipType": "bar",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#food", "#fastfood", "restaurant", "fastfood"],
+      "category": "food_nightlife",
+      "blipType": "food",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#gym"],
+      "category": "activities",
+      "blipType": "gym",
+      "lodPriority": 2
+    },
+    {
+      "tags": [
+        "#tennis",
+        "#golf",
+        "#volleyball",
+        "#ferriswheel",
+        "leisure",
+        "recreation"
+      ],
+      "category": "activities",
+      "blipType": "sport",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["#bus", "#train", "#metro", "#metromover", "transportation"],
+      "category": "transport",
+      "blipType": "transit",
+      "lodPriority": 2
+    },
+    {
+      "tags": [
+        "#supermarket",
+        "#vendor",
+        "#pharmacy",
+        "#liquor",
+        "supermarket",
+        "retail",
+        "service"
+      ],
+      "category": "shops_style",
+      "blipType": "shop",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["government", "public"],
+      "category": "emergency_gov",
+      "blipType": "police",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["landmark", "point-of-interest", "natural"],
+      "category": "landmarks_events",
+      "blipType": "landmark",
+      "lodPriority": 2
+    },
+    {
+      "tags": ["enterable"],
+      "category": "landmarks_events",
+      "blipType": "enterable",
+      "lodPriority": 2
+    }
+  ],
+  "fallback": {
+    "category": "world_buildings",
+    "blipType": "building",
+    "lodPriority": 3
+  },
+  "unnamedCategoryLabels": {
+    "personal": "住宿建筑",
+    "weapons_crime": "武器与黑市点位",
+    "vehicle_services": "载具服务设施",
+    "shops_style": "商业零售建筑",
+    "food_nightlife": "餐饮娱乐场所",
+    "activities": "休闲活动设施",
+    "transport": "交通枢纽设施",
+    "emergency_gov": "警务市政建筑",
+    "landmarks_events": "可进入与地标建筑",
+    "world_buildings": "未命名建筑"
+  }
+}

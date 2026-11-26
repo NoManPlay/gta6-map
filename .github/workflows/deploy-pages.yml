@@ -1,0 +1,76 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    # 每周一 UTC 04:00（北京时间 12:00）自动同步上游数据并重新发布
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Sync, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync upstream gtadb.org tiles and landmarks
+        run: npm run sync:gtadb
+
+      - name: Build Chinese landmarks dataset
+        run: npm run build:data
+
+      - name: Typecheck and run unit tests
+        run: npm run typecheck && npm test
+
+      - name: Build production bundle
+        env:
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || (github.event.repository.name && format('/{0}/', github.event.repository.name)) || '' }}
+          VITE_TILE_BASE_URL: ${{ vars.VITE_TILE_BASE_URL }}
+        run: |
+          if [ -z "$VITE_BASE_PATH" ]; then
+            export VITE_BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
+          fi
+          npm run build
+          touch dist/.nojekyll
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
