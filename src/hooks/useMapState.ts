@@ -1,14 +1,14 @@
 /**
- * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数及 ../i18n 的语言检测与消息词库
+ * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数及 ../i18n 的浏览器/URL 语言检测与消息词库
  * [OUTPUT]: 导出 useMapState Hook、importUserStateJson、INITIAL_VIEWPORT、STORAGE_KEY 及 MapViewport、ImportResult 等状态接口
- * [POS]: 全图状态中枢，负责异步加载 4,306 条真实地标、9 大实机核心分类默认筛选、社区建筑档案开关、双语 locale 持久化、localStorage v3 存档（兼容 v2 迁移）、JSON 导入导出与 URL Hash 双向同步
+ * [POS]: 全图状态中枢，负责异步加载 4,306 条真实地标、9 大实机核心分类默认筛选、社区建筑档案开关、分离式 URL/手动/浏览器自动双语 locale 响应（不冻结自动检测结果）、localStorage v3 存档（兼容 v2 迁移）、JSON 导入导出与 URL Hash 双向同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CORE_GAME_CATEGORIES } from '../data/categories';
 import { loadLandmarksDataset, searchLandmarks } from '../data/landmarksLoader';
-import { detectInitialLocale, getMessages } from '../i18n';
+import { detectBrowserLocale, getMessages, parseUrlLocale } from '../i18n';
 import type {
   CustomPin,
   GameCoord,
@@ -311,11 +311,25 @@ export function useMapState() {
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
-  const [locale, setLocale] = useState<Locale>(() =>
-    detectInitialLocale(initialHash.lang, initialPersisted.locale),
+  const [urlLocale, setUrlLocale] = useState<Locale | undefined>(() =>
+    typeof window === 'undefined' ? undefined : parseUrlLocale(window.location.search, window.location.hash),
   );
+  const [manualLocale, setManualLocale] = useState<Locale | null>(() => initialPersisted.locale ?? null);
+  const [browserLocale, setBrowserLocale] = useState<Locale>(() => detectBrowserLocale());
+  const locale: Locale = urlLocale ?? manualLocale ?? browserLocale;
   const localeRef = useRef<Locale>(locale);
   localeRef.current = locale;
+  const handleSetLocale = useCallback((next: Locale) => {
+    setUrlLocale(undefined);
+    setManualLocale(next);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onLanguageChange = () => setBrowserLocale(detectBrowserLocale());
+    window.addEventListener('languagechange', onLanguageChange);
+    return () => window.removeEventListener('languagechange', onLanguageChange);
+  }, []);
 
   const [viewMode, setViewMode] = useState<TileViewMode>(
     initialHash.mode ?? initialPersisted.viewMode,
@@ -388,13 +402,13 @@ export function useMapState() {
       viewMode,
       customTileUrl,
       overlays,
-      locale,
+      ...(manualLocale ? { locale: manualLocale } : {}),
     };
     writeStoredState(payload);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, locale]);
+  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, manualLocale]);
 
   /* -------------------------------------------------------------------------- */
-  /* 防抖同步视口、模式、语言与选中地标到 URL Hash                                */
+  /* 防抖同步视口、模式、显式语言与选中地标到 URL Hash                            */
   /* -------------------------------------------------------------------------- */
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -402,13 +416,14 @@ export function useMapState() {
       window.clearTimeout(hashTimerRef.current);
     }
     hashTimerRef.current = window.setTimeout(() => {
+      const explicitLang = urlLocale ?? manualLocale ?? undefined;
       const nextHash = encodeMapHash({
         z: Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, viewport.z)),
         gx: viewport.gx,
         gy: viewport.gy,
         mode: viewMode,
         poi: selectedPoiId ?? undefined,
-        lang: locale,
+        ...(explicitLang ? { lang: explicitLang } : {}),
       });
       if (nextHash && window.location.hash !== nextHash) {
         window.history.replaceState(null, '', nextHash);
@@ -420,7 +435,7 @@ export function useMapState() {
         window.clearTimeout(hashTimerRef.current);
       }
     };
-  }, [viewport, viewMode, selectedPoiId, locale]);
+  }, [viewport, viewMode, selectedPoiId, manualLocale, urlLocale]);
 
   /* -------------------------------------------------------------------------- */
   /* 索引与多维实时筛选                                                          */
@@ -645,7 +660,7 @@ export function useMapState() {
       viewMode,
       customTileUrl,
       overlays,
-      locale,
+      ...(manualLocale ? { locale: manualLocale } : {}),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -658,7 +673,7 @@ export function useMapState() {
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, locale]);
+  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, manualLocale]);
 
   const importProgressJson = useCallback(
     (jsonText: string): ImportResult => {
@@ -673,7 +688,8 @@ export function useMapState() {
       setCustomTileUrl(valid.customTileUrl);
       setOverlays(valid.overlays);
       if (valid.locale) {
-        setLocale(valid.locale);
+        setUrlLocale(undefined);
+        setManualLocale(valid.locale);
       }
       return {
         ok: true,
@@ -687,6 +703,7 @@ export function useMapState() {
   const buildShareUrl = useCallback(
     (target?: RealLandmark | null): string => {
       const base = `${window.location.origin}${window.location.pathname}`;
+      const explicitLang = urlLocale ?? manualLocale ?? undefined;
       const hash = encodeMapHash(
         target
           ? {
@@ -695,7 +712,7 @@ export function useMapState() {
               gy: target.coords.gy,
               mode: viewMode,
               poi: target.id,
-              lang: locale,
+              ...(explicitLang ? { lang: explicitLang } : {}),
             }
           : {
               z: viewport.z,
@@ -703,12 +720,12 @@ export function useMapState() {
               gy: viewport.gy,
               mode: viewMode,
               poi: selectedPoiId ?? undefined,
-              lang: locale,
+              ...(explicitLang ? { lang: explicitLang } : {}),
             },
       );
       return `${base}${hash}`;
     },
-    [viewport, viewMode, selectedPoiId, locale],
+    [viewport, viewMode, selectedPoiId, manualLocale, urlLocale],
   );
 
   return {
@@ -717,7 +734,7 @@ export function useMapState() {
     error,
     retryLoad,
     locale,
-    setLocale,
+    setLocale: handleSetLocale,
     initialViewport,
     viewport,
     setViewport,
