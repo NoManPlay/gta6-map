@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 vitest 与 ./index、./zh、./en
- * [OUTPUT]: 验证 i18n 初始语言检测优先级、双语字典对称性与未命名地标英文兜底无中文泄漏
+ * [OUTPUT]: 验证 detectBrowserLocale、parseUrlLocale、detectInitialLocale 优先级、双语字典对称性与未命名地标英文兜底无中文泄漏
  * [POS]: src/i18n 单元测试集
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RealLandmark } from '../types/map';
 import {
+  detectBrowserLocale,
   detectInitialLocale,
   formatLocalizedTag,
   formatTravelDuration,
@@ -16,6 +17,7 @@ import {
   getLandmarkLocationLine,
   getLandmarkSubtitle,
   getLocalizedLodTier,
+  parseUrlLocale,
 } from './index';
 import { EN_MESSAGES } from './en';
 import { ZH_MESSAGES } from './zh';
@@ -61,13 +63,38 @@ const SAMPLE_UNNAMED_LANDMARK: RealLandmark = {
 };
 
 describe('i18n runtime & dictionaries', () => {
-  it('detects initial locale in hash > stored > navigator order', () => {
+  it('detects browser locale from navigator languages, Intl fallback, and empty default', () => {
+    expect(detectBrowserLocale(['zh-CN'])).toBe('zh');
+    expect(detectBrowserLocale(['zh-TW'])).toBe('zh');
+    expect(detectBrowserLocale(['zh_HK'])).toBe('zh');
+    expect(detectBrowserLocale(['zh'])).toBe('zh');
+    expect(detectBrowserLocale(['en-US', 'zh-CN'])).toBe('en');
+    expect(detectBrowserLocale(['fr-FR'])).toBe('en');
+    expect(detectBrowserLocale([], 'zh-Hans-CN')).toBe('zh');
+    expect(detectBrowserLocale(['  '], 'zh-Hant-TW')).toBe('zh');
+    expect(detectBrowserLocale([], 'en-GB')).toBe('en');
+    expect(detectBrowserLocale([])).toBe('en');
+  });
+
+  it('parses URL locale with hash overriding query and ignores invalid values', () => {
+    expect(parseUrlLocale('?lang=en', '')).toBe('en');
+    expect(parseUrlLocale('?lang=zh', '')).toBe('zh');
+    expect(parseUrlLocale('', '#lang=zh')).toBe('zh');
+    expect(parseUrlLocale('?lang=en', '#z=3&lang=zh')).toBe('zh');
+    expect(parseUrlLocale('?lang=zh', '#z=3&lang=invalid')).toBe('zh');
+    expect(parseUrlLocale('?lang= EN ', '')).toBe('en');
+    expect(parseUrlLocale('?lang=fr', '#lang=jp')).toBeUndefined();
+    expect(parseUrlLocale('', '')).toBeUndefined();
+  });
+
+  it('detects initial locale in url > stored > browser/intl order', () => {
     expect(detectInitialLocale('en', 'zh', ['zh-CN'])).toBe('en');
     expect(detectInitialLocale(undefined, 'en', ['zh-CN'])).toBe('en');
     expect(detectInitialLocale(undefined, undefined, ['zh-CN', 'en-US'])).toBe('zh');
     expect(detectInitialLocale(undefined, undefined, ['en-US', 'en'])).toBe('en');
     expect(detectInitialLocale(undefined, undefined, ['ja-JP'])).toBe('en');
-    expect(detectInitialLocale(undefined, undefined, [])).toBe('zh');
+    expect(detectInitialLocale(undefined, undefined, [], 'zh-Hans-CN')).toBe('zh');
+    expect(detectInitialLocale(undefined, undefined, [])).toBe('en');
   });
 
   it('keeps en/zh dictionaries structurally aligned without CJK leaks in English', () => {

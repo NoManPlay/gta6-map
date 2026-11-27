@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 react、../types/map、./types、./zh 与 ./en
- * [OUTPUT]: 导出 I18nProvider、useI18n、getMessages、detectInitialLocale 与双语数据格式化辅助函数
- * [POS]: src/i18n 统一出口，供全站组件、地图 Canvas/Tooltip 渲染器与状态 Hook 读取当前语言词库
+ * [OUTPUT]: 导出 I18nProvider、useI18n、getMessages、detectBrowserLocale、parseUrlLocale、detectInitialLocale 与双语数据格式化辅助函数
+ * [POS]: src/i18n 统一出口，供全站组件、地图 Canvas/Tooltip 渲染器与状态 Hook 读取当前语言词库并执行浏览器/URL 语言识别
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -23,35 +23,86 @@ export function getMessages(locale: Locale): Messages {
   return locale === 'en' ? EN_MESSAGES : ZH_MESSAGES;
 }
 
+function normalizeExplicitLocale(raw: string | null): Locale | undefined {
+  if (!raw) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'zh' || normalized === 'en') {
+    return normalized;
+  }
+  return undefined;
+}
+
 /**
- * 解析初始界面语言，优先级：URL Hash `lang` > localStorage 持久化 > 浏览器语言偏好
+ * 解析浏览器语言偏好：按 navigatorLangs 顺序匹配，缺失时回退至 Intl 区域，最终默认 'en'
+ */
+export function detectBrowserLocale(
+  navigatorLangs?: readonly string[],
+  intlLocale?: string,
+): Locale {
+  const navCandidates: readonly string[] =
+    navigatorLangs !== undefined
+      ? navigatorLangs
+      : typeof navigator !== 'undefined'
+        ? [...(navigator.languages ?? []), navigator.language].filter(Boolean)
+        : [];
+
+  let resolvedIntl = intlLocale;
+  if (resolvedIntl === undefined && navigatorLangs === undefined && typeof Intl !== 'undefined') {
+    try {
+      resolvedIntl = Intl.DateTimeFormat().resolvedOptions().locale;
+    } catch {
+      resolvedIntl = undefined;
+    }
+  }
+
+  const candidates = resolvedIntl ? [...navCandidates, resolvedIntl] : navCandidates;
+  for (const lang of candidates) {
+    const normalized = lang.trim().toLowerCase();
+    if (!normalized) continue;
+    if (normalized === 'zh' || normalized.startsWith('zh-') || normalized.startsWith('zh_')) {
+      return 'zh';
+    }
+    return 'en';
+  }
+
+  return 'en';
+}
+
+/**
+ * 解析 URL 语言参数，优先级：Hash `#lang=` > Query `?lang=`，忽略非法值
+ */
+export function parseUrlLocale(search: string, hash: string): Locale | undefined {
+  const cleanedHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (cleanedHash) {
+    const hashLocale = normalizeExplicitLocale(new URLSearchParams(cleanedHash).get('lang'));
+    if (hashLocale) return hashLocale;
+  }
+
+  const cleanedSearch = search.startsWith('?') ? search.slice(1) : search;
+  if (cleanedSearch) {
+    const searchLocale = normalizeExplicitLocale(new URLSearchParams(cleanedSearch).get('lang'));
+    if (searchLocale) return searchLocale;
+  }
+
+  return undefined;
+}
+
+/**
+ * 解析初始界面语言，优先级：URL `lang` > localStorage 持久化 > 浏览器/Intl 语言偏好
  */
 export function detectInitialLocale(
-  hashLocale?: Locale,
+  urlLocale?: Locale,
   storedLocale?: Locale,
   navigatorLangs?: readonly string[],
+  intlLocale?: string,
 ): Locale {
-  if (hashLocale === 'zh' || hashLocale === 'en') {
-    return hashLocale;
+  if (urlLocale === 'zh' || urlLocale === 'en') {
+    return urlLocale;
   }
   if (storedLocale === 'zh' || storedLocale === 'en') {
     return storedLocale;
   }
-
-  const langs =
-    navigatorLangs ??
-    (typeof navigator !== 'undefined'
-      ? [...(navigator.languages ?? []), navigator.language].filter(Boolean)
-      : []);
-
-  for (const lang of langs) {
-    const normalized = lang.trim().toLowerCase();
-    if (!normalized) continue;
-    if (normalized.startsWith('zh')) return 'zh';
-    return 'en';
-  }
-
-  return 'zh';
+  return detectBrowserLocale(navigatorLangs, intlLocale);
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
