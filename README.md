@@ -1,9 +1,11 @@
 # GTA 6 列奥尼达互动地图站 (`gta6-map`)
 
-基于 `gtadb.org` 开源实机瓦片与真实坐标数据打造的《Grand Theft Auto VI》列奥尼达州（Leonida）互动地图应用。当前第一版提供简体中文界面与全量中文地名/地标词表，后续架构面向多语言（i18n）扩展。
+基于 `gtadb.org` 开源实机瓦片与真实坐标数据打造的《Grand Theft Auto VI》列奥尼达州（Leonida）互动地图应用，内置简体中文与 English 双语界面。
+在线演示（Live Demo）：[https://nomanplay.github.io/gta6-map/](https://nomanplay.github.io/gta6-map/) · 仓库：`NoManPlay/gta6-map`
 
 ## 核心特性
 
+- **内置中英双语界面（Bilingual `中文 / EN` UI）**：顶栏一键切换简体中文与英文，自动识别浏览器语言，并持久化到 `localStorage` 与 URL Hash（`#lang=en` / `#lang=zh`），全站 HUD、图例、区域字标、测距工具与地标详情零残留切换。
 - **官方实机 Z0-Z6 瓦片金字塔**：集成 `gtadb.org` 日间实机瓦片（`2 px/m`），采用 `Leaflet CRS.Simple` 精确映射官方 `[-16384, +16384]` 游戏坐标系，支持边界裁剪零 404 与无抖动缩放。
 - **4,306 条真实坐标地标**：内置中文化地标管线，覆盖罪恶城（Vice City）、罪恶海滩、盖尔霍恩港、伦托岛、安布罗西亚与列奥尼达各郡，支持中英文关键词实时检索。
 - **GTA VI 9+1 暂停菜单图例与 28 种雷达剪影图标**：还原实机地图图例分类与 28 套雷达 Blip 剪影图标，支持分类筛选、邻近点位聚合与点位收集进度存档（`localStorage` + JSON 导入/导出）。

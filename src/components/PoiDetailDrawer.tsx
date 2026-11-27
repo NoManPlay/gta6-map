@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../data/zhDictionary 与 ./gtaBlipIcons
- * [OUTPUT]: 导出 PoiDetailDrawer 组件，以无胶囊墙的 GTA VI 地点情报卡展示键值属性、探索切换、Z6 微距、佛罗里达原型对照与附近 3 处真实地标
- * [POS]: 右侧/底部悬浮地点情报抽屉，承担单体地标查验、现实地理对照与邻近跳转交互
+ * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n 与 ./gtaBlipIcons
+ * [OUTPUT]: 导出 PoiDetailDrawer 组件，以无胶囊墙的双语 GTA VI 地点情报卡展示键值属性、探索切换、Z6 微距、佛罗里达原型对照与附近 3 处真实地标
+ * [POS]: 右侧/底部悬浮地点情报抽屉，承担单体地标双语查验、现实地理对照与邻近跳转交互
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -17,7 +17,14 @@ import {
 } from 'lucide-react';
 import { LANDMARK_CATEGORY_MAP } from '../data/categories';
 import { findNearestLandmarks } from '../data/landmarksLoader';
-import { translateTag } from '../data/zhDictionary';
+import {
+  formatLocalizedTag,
+  getCategoryLabel,
+  getLandmarkDisplayName,
+  getLandmarkLocationLine,
+  getLandmarkSubtitle,
+  useI18n,
+} from '../i18n';
 import type { GameCoord, RealLandmark } from '../types/map';
 import { formatMeters } from '../utils/coords';
 import { BlipSvgIcon } from './gtaBlipIcons';
@@ -33,8 +40,8 @@ interface PoiDetailDrawerProps {
   onBuildShareUrl: (landmark: RealLandmark) => string;
 }
 
-/** 构造安全的 Google Maps 现实坐标检索外链，校验经纬度范围防非法协议或畸形参数 */
-function buildSafeGoogleMapsUrl(
+/** 构造安全的 OpenStreetMap 现实坐标外链，校验经纬度范围防非法协议或畸形参数 */
+function buildSafeOsmUrl(
   latLng?: [number, number],
   address?: string,
 ): string | null {
@@ -47,12 +54,12 @@ function buildSafeGoogleMapsUrl(
     latLng[1] >= -180 &&
     latLng[1] <= 180
   ) {
-    const query = encodeURIComponent(`${latLng[0].toFixed(6)},${latLng[1].toFixed(6)}`);
-    return `https://www.google.com/maps/search/?api=1&query=${query}`;
+    const lat = latLng[0].toFixed(6);
+    const lng = latLng[1].toFixed(6);
+    return `https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=17/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
   }
   if (address && address.trim().length > 0) {
-    const query = encodeURIComponent(address.trim());
-    return `https://www.google.com/maps/search/?api=1&query=${query}`;
+    return `https://www.openstreetmap.org/search?query=${encodeURIComponent(address.trim())}`;
   }
   return null;
 }
@@ -67,6 +74,7 @@ export function PoiDetailDrawer({
   onSelectLandmark,
   onBuildShareUrl,
 }: PoiDetailDrawerProps) {
+  const { locale, t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const nearestList = useMemo(() => {
@@ -81,23 +89,24 @@ export function PoiDetailDrawer({
     for (const rawTag of landmark.tags) {
       const norm = rawTag.trim().toLowerCase();
       if (!norm || norm === 'enterable' || norm === 'unconfirmed') continue;
-      const translated = translateTag(rawTag).trim();
-      if (!translated || seen.has(translated)) continue;
-      seen.add(translated);
-      list.push(translated);
+      const localized = formatLocalizedTag(rawTag, locale).trim();
+      if (!localized || seen.has(localized)) continue;
+      seen.add(localized);
+      list.push(localized);
       if (list.length >= 5) break;
     }
     return list;
-  }, [landmark]);
+  }, [landmark, locale]);
 
   if (!landmark) return null;
 
   const categoryMeta = LANDMARK_CATEGORY_MAP[landmark.category];
   const accentColor = categoryMeta?.color ?? '#38bdf8';
-  const googleMapsUrl = buildSafeGoogleMapsUrl(
-    landmark.realWorldLatLng,
-    landmark.realWorldAddress,
-  );
+  const displayName = getLandmarkDisplayName(landmark, locale);
+  const subtitle = getLandmarkSubtitle(landmark, locale);
+  const locationLine = getLandmarkLocationLine(landmark, locale);
+  const categoryLabel = getCategoryLabel(landmark.category, locale);
+  const osmUrl = buildSafeOsmUrl(landmark.realWorldLatLng, landmark.realWorldAddress);
   const hasRealWorldInfo = Boolean(landmark.realWorldAddress || landmark.realWorldLatLng);
 
   const handleCopyLink = async () => {
@@ -107,14 +116,14 @@ export function PoiDetailDrawer({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      window.prompt('复制分享链接：', url);
+      window.prompt(`${t.drawer.copyShareLink}:`, url);
     }
   };
 
   return (
     <section
       className="hud-panel fixed bottom-16 right-3 z-[545] flex max-h-[min(68dvh,calc(100dvh-144px))] w-[min(calc(100vw-24px),368px)] flex-col overflow-hidden rounded-xl lg:bottom-auto lg:top-16 lg:max-h-[calc(100dvh-144px)]"
-      aria-label="地点情报面板"
+      aria-label={displayName}
     >
       <div className="gta-accent-bar shrink-0" aria-hidden="true" />
 
@@ -126,13 +135,32 @@ export function PoiDetailDrawer({
           </span>
           <div className="min-w-0">
             <h2 className="break-words text-[16px] font-bold leading-snug text-[var(--text-primary)]">
-              {landmark.nameZh}
+              {displayName}
             </h2>
-            {landmark.nameEn && landmark.nameEn !== landmark.nameZh && (
+            {subtitle && (
               <div className="mt-0.5 break-words text-[13px] text-[var(--text-secondary)]">
-                {landmark.nameEn}
+                {subtitle}
               </div>
             )}
+            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] text-[var(--text-muted)]">
+              <span className={isCollected ? 'font-medium text-[var(--accent-teal)]' : undefined}>
+                {isCollected ? t.drawer.statusCollected : t.drawer.statusPending}
+              </span>
+              {landmark.isEnterable && (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold text-[var(--accent-teal)]">
+                    {t.drawer.enterable}
+                  </span>
+                </>
+              )}
+              {landmark.isUnconfirmed && (
+                <>
+                  <span>·</span>
+                  <span className="text-[var(--accent-amber)]">{t.drawer.unconfirmed}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -140,7 +168,7 @@ export function PoiDetailDrawer({
           type="button"
           onClick={onClose}
           className="hud-transition flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-          aria-label="关闭地点情报面板"
+          aria-label={t.drawer.closeAria}
         >
           <X size={17} />
         </button>
@@ -151,51 +179,36 @@ export function PoiDetailDrawer({
         {/* 键值情报行（无装饰胶囊墙，纯文字分隔） */}
         <dl className="divide-y divide-white/[0.08] text-[13px]">
           <div className="flex items-baseline justify-between gap-4 py-2 first:pt-0">
-            <dt className="shrink-0 text-[var(--text-muted)]">所在区域</dt>
+            <dt className="shrink-0 text-[var(--text-muted)]">{t.footer.region}</dt>
             <dd className="min-w-0 truncate text-right font-medium text-[var(--text-primary)]">
-              {landmark.areaZh}
-              {landmark.districtZh ? ` · ${landmark.districtZh}` : ''}
+              {locationLine}
             </dd>
           </div>
 
           <div className="flex items-baseline justify-between gap-4 py-2">
-            <dt className="shrink-0 text-[var(--text-muted)]">游戏坐标</dt>
+            <dt className="shrink-0 text-[var(--text-muted)]">{t.drawer.coordLabel}</dt>
             <dd className="tabular text-right font-semibold text-[var(--text-primary)]">
               X {landmark.coords.gx} · Y {landmark.coords.gy}
             </dd>
           </div>
 
           <div className="flex items-baseline justify-between gap-4 py-2">
-            <dt className="shrink-0 text-[var(--text-muted)]">图例分类</dt>
+            <dt className="shrink-0 text-[var(--text-muted)]">{t.sidebar.legendHeading}</dt>
             <dd className="text-right font-semibold" style={{ color: accentColor }}>
-              {categoryMeta?.nameZh ?? landmark.category}
+              {categoryLabel}
             </dd>
           </div>
 
           <div className="flex items-baseline justify-between gap-4 py-2">
-            <dt className="shrink-0 text-[var(--text-muted)]">室内状态</dt>
-            <dd className="text-right">
-              <span
-                className={
-                  landmark.isEnterable
-                    ? 'font-semibold text-[var(--accent-teal)]'
-                    : 'text-[var(--text-secondary)]'
-                }
-              >
-                {landmark.isEnterable ? '可进入室内建筑' : '外部可见地标'}
-              </span>
-              {landmark.isUnconfirmed && (
-                <span className="text-[var(--accent-amber)]"> · 待核实</span>
-              )}
-              {!landmark.isNamed && (
-                <span className="text-[var(--text-muted)]"> · 未具名</span>
-              )}
+            <dt className="shrink-0 text-[var(--text-muted)]">{t.drawer.zoomViewLabel}</dt>
+            <dd className="tabular text-right text-[var(--text-secondary)]">
+              {t.drawer.zoomTargetValue(6)}
             </dd>
           </div>
 
           {attributeLabels.length > 0 && (
             <div className="flex items-baseline justify-between gap-4 py-2 last:pb-0">
-              <dt className="shrink-0 text-[var(--text-muted)]">属性说明</dt>
+              <dt className="shrink-0 text-[var(--text-muted)]">{t.drawer.tagsLabel}</dt>
               <dd className="min-w-0 break-words text-right text-[var(--text-secondary)]">
                 {attributeLabels.join(' · ')}
               </dd>
@@ -215,7 +228,7 @@ export function PoiDetailDrawer({
             }`}
           >
             {isCollected ? <CheckCircle2 size={17} /> : <Circle size={17} />}
-            <span>{isCollected ? '已探索' : '标记为已探索'}</span>
+            <span>{isCollected ? t.drawer.markUncollected : t.drawer.markCollected}</span>
           </button>
 
           <div className="grid grid-cols-2 gap-2">
@@ -223,9 +236,10 @@ export function PoiDetailDrawer({
               type="button"
               onClick={() => onFlyToCoord(landmark.coords, 6)}
               className="hud-transition inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              title={t.sidebar.areasTab.z6Title}
             >
               <ZoomIn size={15} className="text-[var(--accent-sky)]" />
-              <span>Z6 微距 (2 px/m)</span>
+              <span>{t.sidebar.areasTab.z6Zoom}</span>
             </button>
 
             <button
@@ -238,7 +252,7 @@ export function PoiDetailDrawer({
               ) : (
                 <Link2 size={15} className="text-[var(--text-secondary)]" />
               )}
-              <span>{copied ? '已复制链接' : '复制分享链接'}</span>
+              <span>{copied ? t.drawer.linkCopied : t.drawer.copyShareLink}</span>
             </button>
           </div>
         </div>
@@ -247,8 +261,11 @@ export function PoiDetailDrawer({
         {hasRealWorldInfo && (
           <div className="border-l-2 border-[var(--accent-sky)] bg-sky-400/[0.07] py-2.5 pl-3.5 pr-3 text-[13px]">
             <div className="text-[14px] font-semibold text-[var(--text-primary)]">
-              现实佛罗里达原型对照
+              {t.drawer.floridaProtoHeading}
             </div>
+            <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+              {t.drawer.floridaProtoHint}
+            </p>
 
             {landmark.realWorldAddress && (
               <p className="mt-1.5 break-words leading-relaxed text-[var(--text-secondary)]">
@@ -258,21 +275,21 @@ export function PoiDetailDrawer({
 
             {landmark.realWorldLatLng && (
               <div className="mt-2 flex items-center justify-between gap-2 text-[13px]">
-                <span className="text-[var(--text-muted)]">GPS 经纬度</span>
+                <span className="text-[var(--text-muted)]">GPS</span>
                 <span className="tabular font-medium text-[var(--text-primary)]">
                   {landmark.realWorldLatLng[0].toFixed(5)}, {landmark.realWorldLatLng[1].toFixed(5)}
                 </span>
               </div>
             )}
 
-            {googleMapsUrl && (
+            {osmUrl && (
               <a
-                href={googleMapsUrl}
+                href={osmUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hud-transition mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-sky)] hover:underline"
               >
-                <span>在 Google Maps 中查看现实位置</span>
+                <span>{t.drawer.osmView}</span>
                 <ExternalLink size={14} />
               </a>
             )}
@@ -283,7 +300,7 @@ export function PoiDetailDrawer({
         {nearestList.length > 0 && (
           <div className="border-t border-white/10 pt-3">
             <div className="mb-1.5 text-[13px] font-semibold text-[var(--text-secondary)]">
-              附近真实地标
+              {t.drawer.nearestHeading}
             </div>
             <ul className="divide-y divide-white/[0.07]">
               {nearestList.map(({ landmark: near, distanceMeters }) => {
@@ -308,10 +325,10 @@ export function PoiDetailDrawer({
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                            {near.nameZh}
+                            {getLandmarkDisplayName(near, locale)}
                           </div>
                           <div className="truncate text-[13px] text-[var(--text-muted)]">
-                            {near.districtZh || near.areaZh}
+                            {getLandmarkLocationLine(near, locale)}
                           </div>
                         </div>
                       </div>

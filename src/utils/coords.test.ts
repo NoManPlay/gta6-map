@@ -66,6 +66,7 @@ describe('official gtadb.org coordinate projection', () => {
       gy: 2803,
       mode: 'night',
       poi: 'L1',
+      lang: 'en',
     });
     expect(decodeMapHash(hash)).toEqual({
       z: 6,
@@ -73,9 +74,10 @@ describe('official gtadb.org coordinate projection', () => {
       gy: 2803,
       mode: 'night',
       poi: 'L1',
+      lang: 'en',
     });
 
-    const clamped = decodeMapHash('#z=99&gx=99999&gy=-99999&mode=bad');
+    const clamped = decodeMapHash('#z=99&gx=99999&gy=-99999&mode=bad&lang=fr');
     expect(clamped).toEqual({ z: 7.5, gx: 16384, gy: -16384 });
   });
 

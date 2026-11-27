@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords 的米制测距函数与 ./gtaBlipIcons 的 CUSTOM_PIN_COLORS 色板
- * [OUTPUT]: 导出 MapToolOverlays 组件，提供测距实时读数与通行耗时估算、路标模式提示、高密叠堆提示与自定义中文路标表单
- * [POS]: MapCanvas 的浮动交互工具子层，解耦工具 HUD 与底层 Leaflet 地图逻辑
+ * [INPUT]: 依赖 react、lucide-react、../i18n（useI18n 与 formatTravelDuration）、../types/map、../utils/coords 的米制测距函数与 ./gtaBlipIcons 的 CUSTOM_PIN_COLORS 色板
+ * [OUTPUT]: 导出 MapToolOverlays 组件，提供双语测距实时读数与通行耗时估算、路标模式提示、高密叠堆提示与自定义路标表单
+ * [POS]: MapCanvas 的浮动交互工具子层，解耦工具 HUD 与底层 Leaflet 地图逻辑并严格响应 zh/en 语言切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Car, Flag, Plane, Ruler, Trash2, Undo2, X } from 'lucide-react';
+import { formatTravelDuration, useI18n } from '../i18n';
 import type { GameCoord, ToolMode } from '../types/map';
 import { formatMeters, gameDistanceMeters } from '../utils/coords';
 import { CUSTOM_PIN_COLORS } from './gtaBlipIcons';
@@ -28,17 +29,14 @@ interface MapToolOverlaysProps {
   }) => void;
 }
 
-/** 格式化按速度估算的通行耗时（km/h 转为秒或分） */
-function formatTravelTime(meters: number, speedKmh: number): string {
-  if (meters <= 0) return '0 秒';
-  const seconds = Math.round(meters / ((speedKmh * 1000) / 3600));
-  if (seconds < 60) {
-    return `${seconds} 秒`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  const remain = seconds % 60;
-  return remain > 0 ? `${minutes} 分 ${remain} 秒` : `${minutes} 分钟`;
-}
+const PIN_COLOR_EN_LABELS: Record<string, string> = {
+  '#ff3b8d': 'Vice Pink',
+  '#2dd4bf': 'Bay Teal',
+  '#fbbf24': 'Sunset Gold',
+  '#38bdf8': 'Sky Blue',
+  '#e879f9': 'Neon Violet',
+  '#fb7185': 'Coral Red',
+};
 
 export function MapToolOverlays({
   toolMode,
@@ -51,6 +49,7 @@ export function MapToolOverlays({
   onCancelPendingPin,
   onSavePendingPin,
 }: MapToolOverlaysProps) {
+  const { locale, t } = useI18n();
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState(CUSTOM_PIN_COLORS[0].hex);
@@ -82,7 +81,9 @@ export function MapToolOverlays({
     event.preventDefault();
     if (!pendingPinCoord) return;
     onSavePendingPin({
-      title: title.trim() || '自定义路标',
+      title:
+        title.trim() ||
+        t.overlays.pinModal.defaultTitle(pendingPinCoord.gx, pendingPinCoord.gy),
       note: note.trim(),
       color,
       coords: pendingPinCoord,
@@ -97,8 +98,11 @@ export function MapToolOverlays({
       {overflowCount !== null && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-[520] -translate-x-1/2">
           <div className="hud-panel rounded-lg px-3.5 py-2 text-[13px] text-[var(--text-secondary)]">
-            当前视野含 <span className="tabular font-semibold text-[var(--text-primary)]">{overflowCount}</span>{' '}
-            个点位，已按邻近优先叠堆，放大即可展开全部单体
+            {t.overlays.overflowBeforeCount}
+            <span className="tabular font-semibold text-[var(--text-primary)]">
+              {overflowCount}
+            </span>
+            {t.overlays.overflowAfterCount}
           </div>
         </div>
       )}
@@ -112,16 +116,16 @@ export function MapToolOverlays({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[14px] font-semibold">
                   <Ruler size={16} className="text-[var(--accent-amber)]" />
-                  <span>多段测距模式</span>
+                  <span>{t.overlays.measureHeading}</span>
                   <span className="tabular text-[13px] font-normal text-[var(--text-muted)]">
-                    ({measurePoints.length} 点)
+                    {t.overlays.measurePointCount(measurePoints.length)}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={onExitTool}
                   className="hud-transition flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-                  aria-label="退出测距"
+                  aria-label={t.overlays.exitMeasureAria}
                 >
                   <X size={16} />
                 </button>
@@ -129,12 +133,14 @@ export function MapToolOverlays({
 
               {measurePoints.length < 2 ? (
                 <p className="mt-2.5 text-[13px] text-[var(--text-secondary)]">
-                  在地图上连续点击两个或以上坐标点，计算真实游戏直线距离与载具通行耗时。
+                  {t.overlays.measureHint}
                 </p>
               ) : (
                 <div className="mt-3 divide-y divide-white/10">
                   <div className="flex items-baseline justify-between pb-2.5">
-                    <span className="text-[13px] text-[var(--text-secondary)]">累计直线距离</span>
+                    <span className="text-[13px] text-[var(--text-secondary)]">
+                      {t.overlays.totalDistance}
+                    </span>
                     <span className="tabular text-[16px] font-bold text-[var(--accent-amber)]">
                       {formatMeters(totalMeters)}
                     </span>
@@ -142,7 +148,7 @@ export function MapToolOverlays({
 
                   {measurePoints.length > 2 && (
                     <div className="flex items-center justify-between py-2 text-[13px] text-[var(--text-muted)]">
-                      <span>最新分段距离</span>
+                      <span>{t.overlays.lastSegment}</span>
                       <span className="tabular text-[var(--text-secondary)]">
                         {formatMeters(lastSegmentMeters)}
                       </span>
@@ -153,18 +159,22 @@ export function MapToolOverlays({
                     <div className="flex items-center gap-2 pr-3">
                       <Car size={15} className="shrink-0 text-[var(--accent-primary)]" />
                       <div className="min-w-0">
-                        <div className="text-[13px] text-[var(--text-muted)]">超跑 260 km/h</div>
+                        <div className="text-[13px] text-[var(--text-muted)]">
+                          {t.overlays.supercarSpeed}
+                        </div>
                         <div className="tabular text-[13px] font-semibold text-[var(--text-primary)]">
-                          {formatTravelTime(totalMeters, 260)}
+                          {formatTravelDuration(totalMeters, 260, locale)}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 pl-3">
                       <Plane size={15} className="shrink-0 text-[var(--accent-teal)]" />
                       <div className="min-w-0">
-                        <div className="text-[13px] text-[var(--text-muted)]">直升机 210 km/h</div>
+                        <div className="text-[13px] text-[var(--text-muted)]">
+                          {t.overlays.helicopterSpeed}
+                        </div>
                         <div className="tabular text-[13px] font-semibold text-[var(--text-primary)]">
-                          {formatTravelTime(totalMeters, 210)}
+                          {formatTravelDuration(totalMeters, 210, locale)}
                         </div>
                       </div>
                     </div>
@@ -177,19 +187,19 @@ export function MapToolOverlays({
                   type="button"
                   onClick={onUndoMeasure}
                   disabled={measurePoints.length === 0}
-                  className="hud-transition inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-40"
+                  className="hud-transition inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[13px] whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-40"
                 >
                   <Undo2 size={14} />
-                  <span>撤销一点</span>
+                  <span>{t.overlays.undoPoint}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onClearMeasure}
                   disabled={measurePoints.length === 0}
-                  className="hud-transition inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-40"
+                  className="hud-transition inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[13px] whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-40"
                 >
                   <Trash2 size={14} />
-                  <span>清空</span>
+                  <span>{t.overlays.clearPoints}</span>
                 </button>
               </div>
             </div>
@@ -203,20 +213,23 @@ export function MapToolOverlays({
           <div className="hud-panel flex items-center gap-3 rounded-xl px-4 py-2.5 text-[13px]">
             <Flag size={15} className="shrink-0 text-[var(--accent-primary)]" />
             <span className="text-[var(--text-primary)]">
-              点击地图任意位置放置自定义中文路标（或直接右键点击地图）
+              <strong className="font-semibold">{t.overlays.pinPromptHeading}</strong>
+              {' · '}
+              {t.overlays.pinPromptHint}
             </span>
             <button
               type="button"
               onClick={onExitTool}
-              className="hud-transition rounded-md px-2 py-1 text-[13px] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              aria-label={t.overlays.exitPinAria}
+              className="hud-transition rounded-md px-2 py-1 text-[13px] whitespace-nowrap text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
             >
-              取消
+              {t.overlays.cancel}
             </button>
           </div>
         </div>
       )}
 
-      {/* 新建自定义中文路标弹窗表单 */}
+      {/* 新建自定义路标弹窗表单 */}
       {pendingPinCoord && (
         <div
           onClick={(e) => {
@@ -236,27 +249,29 @@ export function MapToolOverlays({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[16px] font-semibold text-[var(--text-primary)]">
                   <Flag size={17} className="text-[var(--accent-primary)]" />
-                  <span>新建自定义路标</span>
+                  <span>{t.overlays.pinModal.heading}</span>
                 </div>
                 <button
                   type="button"
                   onClick={onCancelPendingPin}
                   className="hud-transition flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-                  aria-label="关闭路标表单"
+                  aria-label={t.overlays.pinModal.closeAria}
                 >
                   <X size={16} />
                 </button>
               </div>
 
               <div className="mt-2.5 flex items-center justify-between border-y border-white/10 py-2 text-[13px]">
-                <span className="text-[var(--text-muted)]">坐标位置</span>
+                <span className="text-[var(--text-muted)]">{t.footer.coordinates}</span>
                 <span className="tabular font-semibold text-[var(--text-primary)]">
                   X {pendingPinCoord.gx} · Y {pendingPinCoord.gy}
                 </span>
               </div>
 
               <label className="mt-3 block">
-                <span className="text-[13px] text-[var(--text-secondary)]">路标名称</span>
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  {t.overlays.pinModal.nameLabel}
+                </span>
                 <input
                   type="text"
                   autoFocus
@@ -264,35 +279,43 @@ export function MapToolOverlays({
                   maxLength={80}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="例如：海滩安全屋备选点 / 彩蛋观察位"
+                  placeholder={t.overlays.pinModal.namePlaceholder}
                   className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </label>
 
               <label className="mt-3 block">
-                <span className="text-[13px] text-[var(--text-secondary)]">备注说明（可选）</span>
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  {t.overlays.pinModal.noteLabel}
+                </span>
                 <textarea
                   rows={3}
                   maxLength={300}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="记录建筑入口、线索来源或探索计划..."
+                  placeholder={t.overlays.pinModal.notePlaceholder}
                   className="mt-1.5 w-full resize-none rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </label>
 
               <div className="mt-3">
-                <div className="text-[13px] text-[var(--text-secondary)]">路标颜色</div>
+                <div className="text-[13px] text-[var(--text-secondary)]">
+                  {t.overlays.pinModal.colorLabel}
+                </div>
                 <div className="mt-2 flex items-center gap-2">
                   {CUSTOM_PIN_COLORS.map((swatch) => {
                     const active = color === swatch.hex;
+                    const swatchLabel =
+                      locale === 'en'
+                        ? (PIN_COLOR_EN_LABELS[swatch.hex] ?? swatch.hex)
+                        : swatch.labelZh;
                     return (
                       <button
                         key={swatch.hex}
                         type="button"
                         onClick={() => setColor(swatch.hex)}
-                        title={swatch.labelZh}
-                        aria-label={swatch.labelZh}
+                        title={swatchLabel}
+                        aria-label={swatchLabel}
                         className="hud-transition h-7 w-7 rounded-full border-2"
                         style={{
                           backgroundColor: swatch.hex,
@@ -309,15 +332,15 @@ export function MapToolOverlays({
                 <button
                   type="button"
                   onClick={onCancelPendingPin}
-                  className="hud-transition rounded-lg bg-white/[0.06] px-3.5 py-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                  className="hud-transition rounded-lg bg-white/[0.06] px-3.5 py-2 text-[14px] whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
                 >
-                  取消
+                  {t.overlays.pinModal.cancel}
                 </button>
                 <button
                   type="submit"
-                  className="hud-transition rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+                  className="hud-transition rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-[14px] font-semibold whitespace-nowrap text-white hover:bg-[var(--accent-primary-hover)]"
                 >
-                  保存路标
+                  {t.overlays.pinModal.save}
                 </button>
               </div>
             </div>

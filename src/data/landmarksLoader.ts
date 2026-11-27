@@ -25,13 +25,13 @@ export function loadLandmarksDataset(): Promise<LandmarksDataset> {
     cachedDatasetPromise = fetch(DATASET_URL)
       .then((res) => {
         if (!res.ok) {
-          throw new Error(`地标数据加载失败 (HTTP ${res.status})`);
+          throw new Error(`Landmark dataset load failed (HTTP ${res.status})`);
         }
         return res.json() as Promise<LandmarksDataset>;
       })
       .then((data) => {
         if (!data || !Array.isArray(data.landmarks) || !Array.isArray(data.areas)) {
-          throw new Error('地标数据集格式异常');
+          throw new Error('Landmark dataset format invalid');
         }
         return data;
       })

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ../types/map 中的 GameCoord、TileViewMode、LODTierInfo、MapHashState 类型
+ * [INPUT]: 依赖 ../types/map 中的 GameCoord、Locale、TileViewMode、LODTierInfo、MapHashState 类型
  * [OUTPUT]: 导出严格对齐 gtadb.org 官方坐标系的转换函数、Z0-Z6 有效瓦片边界、测距、LOD 分级、Hash 编解码与 XSS 转义函数
  * [POS]: 真实坐标系数学核，保证 Leaflet L.CRS.Simple 与 official day 瓦片金字塔像素级对齐
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
@@ -8,6 +8,7 @@
 import type {
   GameCoord,
   LODTierInfo,
+  Locale,
   MapHashState,
   TileViewMode,
 } from '../types/map';
@@ -139,6 +140,8 @@ const VALID_MODES: ReadonlySet<string> = new Set([
   'custom',
 ]);
 
+const VALID_LOCALES: ReadonlySet<string> = new Set(['zh', 'en']);
+
 /** 编码视口状态与选中地标到 URL Hash */
 export function encodeMapHash(state: MapHashState): string {
   const params = new URLSearchParams();
@@ -156,6 +159,9 @@ export function encodeMapHash(state: MapHashState): string {
   }
   if (state.poi) {
     params.set('poi', state.poi);
+  }
+  if (state.lang && VALID_LOCALES.has(state.lang)) {
+    params.set('lang', state.lang);
   }
   const str = params.toString();
   return str ? `#${str}` : '';
@@ -191,6 +197,11 @@ export function decodeMapHash(hash: string): MapHashState {
   const poiRaw = params.get('poi');
   if (poiRaw) {
     result.poi = poiRaw;
+  }
+
+  const langRaw = params.get('lang');
+  if (langRaw && VALID_LOCALES.has(langRaw)) {
+    result.lang = langRaw as Locale;
   }
 
   return result;
