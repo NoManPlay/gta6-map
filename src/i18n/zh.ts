@@ -49,6 +49,8 @@ export const ZH_MESSAGES: Messages = {
     },
     langToggleAria: '切换界面语言为英文',
     langToggleTitle: '切换语言 (中文 / English)',
+    githubAria: '在 GitHub 上查看项目仓库',
+    githubTitle: 'GitHub 开源仓库 (NoManPlay/gta6-map)',
   },
   sidebar: {
     searchPlaceholder: '搜索地名、街区或现实地址 (/ 聚焦)',
