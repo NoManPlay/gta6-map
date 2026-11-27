@@ -1,18 +1,20 @@
 /**
- * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数
- * [OUTPUT]: 导出 useMapState Hook、INITIAL_VIEWPORT、STORAGE_KEY 及 MapViewport、ImportResult 等状态接口
- * [POS]: 全图状态中枢，负责异步加载 4,306 条真实地标、9 大实机核心分类默认筛选、社区建筑档案开关、localStorage v3 持久化（兼容 v2 迁移）、JSON 导入导出与 URL Hash 双向同步
+ * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数及 ../i18n 的语言检测与消息词库
+ * [OUTPUT]: 导出 useMapState Hook、importUserStateJson、INITIAL_VIEWPORT、STORAGE_KEY 及 MapViewport、ImportResult 等状态接口
+ * [POS]: 全图状态中枢，负责异步加载 4,306 条真实地标、9 大实机核心分类默认筛选、社区建筑档案开关、双语 locale 持久化、localStorage v3 存档（兼容 v2 迁移）、JSON 导入导出与 URL Hash 双向同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CORE_GAME_CATEGORIES } from '../data/categories';
 import { loadLandmarksDataset, searchLandmarks } from '../data/landmarksLoader';
+import { detectInitialLocale, getMessages } from '../i18n';
 import type {
   CustomPin,
   GameCoord,
   LandmarkCategory,
   LandmarksDataset,
+  Locale,
   OverlayOptions,
   PersistedUserState,
   RealLandmark,
@@ -39,6 +41,7 @@ export interface MapViewport {
 export interface ImportResult {
   ok: boolean;
   message: string;
+  locale: Locale;
 }
 
 /** 默认初始视口：居中在列奥尼达核心区（罪恶城与中南部主陆） */
@@ -169,6 +172,9 @@ function sanitizePersistedState(raw: unknown): PersistedUserState | null {
         : DEFAULT_OVERLAYS.showTileDebug,
   };
 
+  const locale: Locale | undefined =
+    obj.locale === 'zh' || obj.locale === 'en' ? obj.locale : undefined;
+
   return {
     version: 3,
     collectedIds,
@@ -176,7 +182,46 @@ function sanitizePersistedState(raw: unknown): PersistedUserState | null {
     viewMode,
     customTileUrl,
     overlays,
+    ...(locale ? { locale } : {}),
   };
+}
+
+/** 校验并解析导入的探索进度 JSON（按当前语言返回本地化提示） */
+export function importUserStateJson(
+  rawText: string,
+  locale: Locale = 'zh',
+): ({ ok: true; state: PersistedUserState } | { ok: false }) & ImportResult {
+  const msg = getMessages(locale).state;
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, message: msg.importInvalidFormat, locale };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const valid =
+      sanitizePersistedState(parsed) ??
+      (Array.isArray(obj.collectedIds) || Array.isArray(obj.customPins)
+        ? sanitizePersistedState({ ...obj, version: 3 })
+        : null);
+    if (!valid) {
+      return { ok: false, message: msg.importInvalidFormat, locale };
+    }
+    const resultLocale = valid.locale ?? locale;
+    const resultMsg = getMessages(resultLocale).state;
+    return {
+      ok: true,
+      state: valid,
+      message: resultMsg.importSuccess(valid.collectedIds.length, valid.customPins.length),
+      locale: resultLocale,
+    };
+  } catch (err: unknown) {
+    const reason = err instanceof Error && err.message ? err.message : msg.importBadJson;
+    return {
+      ok: false,
+      message: msg.importReadError(reason),
+      locale,
+    };
+  }
 }
 
 function readStoredState(): PersistedUserState {
@@ -209,6 +254,7 @@ function readStoredState(): PersistedUserState {
           viewMode: migrated.viewMode,
           customTileUrl: migrated.customTileUrl,
           overlays: migrated.overlays,
+          ...(migrated.locale ? { locale: migrated.locale } : {}),
         };
       }
     }
@@ -265,6 +311,12 @@ export function useMapState() {
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
+  const [locale, setLocale] = useState<Locale>(() =>
+    detectInitialLocale(initialHash.lang, initialPersisted.locale),
+  );
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+
   const [viewMode, setViewMode] = useState<TileViewMode>(
     initialHash.mode ?? initialPersisted.viewMode,
   );
@@ -310,7 +362,8 @@ export function useMapState() {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        const message = err instanceof Error ? err.message : '加载真实地标数据失败';
+        const message =
+          err instanceof Error ? err.message : getMessages(localeRef.current).app.errorFallback;
         setError(message);
         setLoading(false);
       });
@@ -335,12 +388,13 @@ export function useMapState() {
       viewMode,
       customTileUrl,
       overlays,
+      locale,
     };
     writeStoredState(payload);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays]);
+  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, locale]);
 
   /* -------------------------------------------------------------------------- */
-  /* 防抖同步视口、模式与选中地标到 URL Hash                                     */
+  /* 防抖同步视口、模式、语言与选中地标到 URL Hash                                */
   /* -------------------------------------------------------------------------- */
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -354,6 +408,7 @@ export function useMapState() {
         gy: viewport.gy,
         mode: viewMode,
         poi: selectedPoiId ?? undefined,
+        lang: locale,
       });
       if (nextHash && window.location.hash !== nextHash) {
         window.history.replaceState(null, '', nextHash);
@@ -365,7 +420,7 @@ export function useMapState() {
         window.clearTimeout(hashTimerRef.current);
       }
     };
-  }, [viewport, viewMode, selectedPoiId]);
+  }, [viewport, viewMode, selectedPoiId, locale]);
 
   /* -------------------------------------------------------------------------- */
   /* 索引与多维实时筛选                                                          */
@@ -530,21 +585,22 @@ export function useMapState() {
 
   const addCustomPin = useCallback(
     (input: { title: string; note: string; color: string; coords: GameCoord }): CustomPin => {
+      const gx = Math.round(input.coords.gx);
+      const gy = Math.round(input.coords.gy);
       const pin: CustomPin = {
         id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        title: input.title.trim().slice(0, 80) || '自定义路标',
+        title:
+          input.title.trim().slice(0, 80) ||
+          getMessages(locale).overlays.pinModal.defaultTitle(gx, gy),
         note: input.note.trim().slice(0, 300),
         color: /^#[0-9a-fA-F]{6}$/.test(input.color) ? input.color : '#ff3b8d',
-        coords: {
-          gx: Math.round(input.coords.gx),
-          gy: Math.round(input.coords.gy),
-        },
+        coords: { gx, gy },
         createdAt: Date.now(),
       };
       setCustomPins((prev) => [pin, ...prev]);
       return pin;
     },
-    [],
+    [locale],
   );
 
   const removeCustomPin = useCallback((pinId: string) => {
@@ -589,6 +645,7 @@ export function useMapState() {
       viewMode,
       customTileUrl,
       overlays,
+      locale,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -601,34 +658,31 @@ export function useMapState() {
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays]);
+  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, locale]);
 
-  const importProgressJson = useCallback((jsonText: string): ImportResult => {
-    try {
-      const parsed: unknown = JSON.parse(jsonText);
-      const valid = sanitizePersistedState(parsed);
-      if (!valid) {
-        return {
-          ok: false,
-          message: '文件格式无效，需要列奥尼达探索进度 JSON（v2 或 v3）。',
-        };
+  const importProgressJson = useCallback(
+    (jsonText: string): ImportResult => {
+      const parsed = importUserStateJson(jsonText, locale);
+      if (!parsed.ok) {
+        return { ok: false, message: parsed.message, locale: parsed.locale };
       }
+      const valid = parsed.state;
       setCollectedIds(new Set(valid.collectedIds));
       setCustomPins(valid.customPins);
       setViewMode(valid.viewMode);
       setCustomTileUrl(valid.customTileUrl);
       setOverlays(valid.overlays);
+      if (valid.locale) {
+        setLocale(valid.locale);
+      }
       return {
         ok: true,
-        message: `已导入 ${valid.collectedIds.length} 条探索记录与 ${valid.customPins.length} 个自定义路标。`,
+        message: parsed.message,
+        locale: parsed.locale,
       };
-    } catch {
-      return {
-        ok: false,
-        message: 'JSON 解析失败，请确认文件内容完整。',
-      };
-    }
-  }, []);
+    },
+    [locale],
+  );
 
   const buildShareUrl = useCallback(
     (target?: RealLandmark | null): string => {
@@ -641,6 +695,7 @@ export function useMapState() {
               gy: target.coords.gy,
               mode: viewMode,
               poi: target.id,
+              lang: locale,
             }
           : {
               z: viewport.z,
@@ -648,11 +703,12 @@ export function useMapState() {
               gy: viewport.gy,
               mode: viewMode,
               poi: selectedPoiId ?? undefined,
+              lang: locale,
             },
       );
       return `${base}${hash}`;
     },
-    [viewport, viewMode, selectedPoiId],
+    [viewport, viewMode, selectedPoiId, locale],
   );
 
   return {
@@ -660,6 +716,8 @@ export function useMapState() {
     loading,
     error,
     retryLoad,
+    locale,
+    setLocale,
     initialViewport,
     viewport,
     setViewport,

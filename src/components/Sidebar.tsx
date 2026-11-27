@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、./gtaBlipIcons 与 ../hooks/useMapState 的类型契约
- * [OUTPUT]: 导出 Sidebar 组件，提供 GTA VI 暂停菜单风格的 344px 地图图例工作台（含按当前视口近距展开 5 处地点、区域下钻树与路标档案）
+ * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n、./gtaBlipIcons、./SidebarTabs 与 ../hooks/useMapState 的类型契约
+ * [OUTPUT]: 导出 Sidebar 组件，提供双语 GTA VI 暂停菜单风格的 344px 地图图例工作台（含按当前视口近距展开 5 处地点，并组合 AreasTabPanel 与 PinsTabPanel）
  * [POS]: 左侧悬浮图例与导航面板，连接 9 大实机分类、社区建筑档案开关与 MapCanvas 视口飞行
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -10,19 +10,21 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Crosshair,
   Download,
-  Flag,
-  MapPin,
   PanelLeftOpen,
   Search,
-  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { LANDMARK_CATEGORIES, LANDMARK_CATEGORY_MAP } from '../data/categories';
 import { sortLandmarksByDistance } from '../data/landmarksLoader';
 import type { ImportResult, MapViewport } from '../hooks/useMapState';
+import {
+  getCategoryLabel,
+  getLandmarkDisplayName,
+  getLandmarkLocationLine,
+  useI18n,
+} from '../i18n';
 import type {
   CustomPin,
   GameCoord,
@@ -32,6 +34,7 @@ import type {
 } from '../types/map';
 import { formatMeters } from '../utils/coords';
 import { BlipSvgIcon } from './gtaBlipIcons';
+import { AreasTabPanel, PinsTabPanel } from './SidebarTabs';
 
 type SidebarTab = 'legend' | 'areas' | 'pins';
 
@@ -80,11 +83,7 @@ interface SidebarProps {
 
 const CORE_LEGEND_CATEGORIES = LANDMARK_CATEGORIES.filter((cat) => cat.isCoreGameCategory);
 
-const SIDEBAR_TABS: ReadonlyArray<{ id: SidebarTab; label: string }> = [
-  { id: 'legend', label: '地图图例' },
-  { id: 'areas', label: '区域下钻' },
-  { id: 'pins', label: '路标档案' },
-];
+const SIDEBAR_TAB_IDS: ReadonlyArray<SidebarTab> = ['legend', 'areas', 'pins'];
 
 function ToggleSwitch({
   checked,
@@ -148,6 +147,7 @@ export function Sidebar({
   onExportJson,
   onImportJson,
 }: SidebarProps) {
+  const { locale, t } = useI18n();
   const [activeTab, setActiveTab] = useState<SidebarTab>('legend');
   const [expandedCategory, setExpandedCategory] = useState<LandmarkCategory | null>(null);
   const [expandedAreaIds, setExpandedAreaIds] = useState<Set<string>>(() => new Set());
@@ -182,7 +182,7 @@ export function Sidebar({
       setImportFeedback(onImportJson(text));
     };
     reader.onerror = () => {
-      setImportFeedback({ ok: false, message: '读取本地文件失败，请重试。' });
+      setImportFeedback({ ok: false, message: t.app.importFailFallback, locale });
     };
     reader.readAsText(file, 'utf-8');
     event.target.value = '';
@@ -214,7 +214,8 @@ export function Sidebar({
           type="button"
           onClick={() => onToggleOpen(true)}
           className="hud-panel hud-transition fixed left-3 top-3 z-[520] flex h-10 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold text-[var(--text-primary)] hover:border-white/30"
-          aria-label="展开列奥尼达地图图例"
+          aria-label={t.brand.openSidebarAria}
+          title={t.brand.openSidebarButton}
         >
           <PanelLeftOpen size={17} className="shrink-0 text-[var(--accent-primary)]" />
           <span className="font-display text-[18px] font-bold tracking-tight">LEONIDA</span>
@@ -236,49 +237,56 @@ export function Sidebar({
             ? 'translate-x-0 opacity-100'
             : 'pointer-events-none -translate-x-[380px] opacity-0'
         }`}
-        aria-label="列奥尼达地图图例与区域导航"
+        aria-label={t.brand.title}
       >
         <div className="gta-accent-bar shrink-0" aria-hidden="true" />
 
         {/* 品牌词标头 */}
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="font-display text-[22px] font-bold leading-none text-[var(--text-primary)]">
-              LEONIDA
-            </span>
-            <span className="truncate text-[14px] font-medium text-[var(--text-secondary)]">
-              列奥尼达图例
-            </span>
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="font-display text-[22px] font-bold leading-none text-[var(--text-primary)]">
+                LEONIDA
+              </span>
+              {locale === 'zh' && (
+                <span className="truncate text-[14px] font-medium text-[var(--text-secondary)]">
+                  {t.brand.title}
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 truncate text-[13px] text-[var(--text-muted)]">
+              {t.brand.subtitle}
+            </div>
           </div>
           <button
             type="button"
             onClick={() => onToggleOpen(false)}
             className="hud-transition flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-            aria-label="折叠侧边栏"
+            aria-label={t.brand.closeSidebarAria}
           >
             <ChevronLeft size={18} />
           </button>
         </div>
 
         {/* 3 栏平铺底线标签 */}
-        <div className="grid grid-cols-3 border-b border-white/10" role="tablist" aria-label="地图功能视图">
-          {SIDEBAR_TABS.map((tab) => {
-            const active = activeTab === tab.id;
+        <div className="grid grid-cols-3 border-b border-white/10" role="tablist" aria-label={t.brand.title}>
+          {SIDEBAR_TAB_IDS.map((tabId) => {
+            const active = activeTab === tabId;
             return (
               <button
-                key={tab.id}
+                key={tabId}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setActiveTab(tabId)}
                 className={`hud-transition relative py-2.5 text-center text-[13px] font-semibold ${
                   active
                     ? 'text-[var(--text-primary)]'
                     : 'text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                <span>{tab.label}</span>
-                {tab.id === 'pins' && customPins.length > 0 && (
+                <span>{t.tabs[tabId]}</span>
+                {tabId === 'pins' && customPins.length > 0 && (
                   <span className="tabular ml-1 text-[13px] text-[var(--accent-primary)]">
                     {customPins.length}
                   </span>
@@ -307,7 +315,7 @@ export function Sidebar({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="搜索中英文地标、街区或佛州地址 ( / )"
+                    placeholder={t.sidebar.searchPlaceholder}
                     className="w-full rounded-lg border border-white/15 bg-black/35 py-2 pl-9 pr-8 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   {searchQuery && (
@@ -315,7 +323,7 @@ export function Sidebar({
                       type="button"
                       onClick={() => onSearchChange('')}
                       className="hud-transition absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)]"
-                      aria-label="清空搜索词"
+                      aria-label={t.sidebar.clearSearchAria}
                     >
                       <X size={14} />
                     </button>
@@ -325,14 +333,14 @@ export function Sidebar({
                 {searchQuery.trim() && (
                   <div className="mt-2.5 border-t border-white/10 pt-2">
                     <div className="mb-1 flex items-center justify-between text-[13px] text-[var(--text-muted)]">
-                      <span>搜索命中</span>
+                      <span>{t.sidebar.searchHitsLabel}</span>
                       <span className="tabular text-[var(--text-secondary)]">
-                        {filteredLandmarks.length.toLocaleString()} 条
+                        {t.sidebar.hitCount(filteredLandmarks.length)}
                       </span>
                     </div>
                     {searchPreviewList.length === 0 ? (
                       <p className="py-2 text-[13px] text-[var(--text-muted)]">
-                        未找到匹配地点，可开启「社区建筑档案」或更换关键词。
+                        {t.sidebar.searchEmptyHint}
                       </p>
                     ) : (
                       <ul className="hud-scroll max-h-52 divide-y divide-white/[0.06] overflow-y-auto">
@@ -354,11 +362,10 @@ export function Sidebar({
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                                    {item.nameZh}
+                                    {getLandmarkDisplayName(item, locale)}
                                   </div>
                                   <div className="truncate text-[13px] text-[var(--text-muted)]">
-                                    {item.areaZh}
-                                    {item.districtZh ? ` · ${item.districtZh}` : ''}
+                                    {getLandmarkLocationLine(item, locale)}
                                   </div>
                                 </div>
                               </button>
@@ -375,7 +382,7 @@ export function Sidebar({
               <div className="space-y-2.5 px-4 py-3 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[var(--text-primary)]">
-                    仅可进入建筑
+                    {t.sidebar.filters.onlyEnterable}
                     <span className="tabular ml-1.5 text-[var(--accent-teal)]">
                       {progressStats.enterableTotalCount.toLocaleString()}
                     </span>
@@ -384,23 +391,25 @@ export function Sidebar({
                     checked={onlyEnterable}
                     onChange={() => onOnlyEnterableChange(!onlyEnterable)}
                     accentVar="var(--accent-teal)"
-                    ariaLabel="仅显示可进入建筑"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[var(--text-primary)]">隐藏已探索</span>
-                  <ToggleSwitch
-                    checked={hideCollected}
-                    onChange={() => onHideCollectedChange(!hideCollected)}
-                    accentVar="var(--accent-primary)"
-                    ariaLabel="隐藏已探索地标"
+                    ariaLabel={t.sidebar.filters.onlyEnterableAria}
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[var(--text-primary)]">
-                    社区建筑档案
+                    {t.sidebar.filters.hideCollected}
+                  </span>
+                  <ToggleSwitch
+                    checked={hideCollected}
+                    onChange={() => onHideCollectedChange(!hideCollected)}
+                    accentVar="var(--accent-primary)"
+                    ariaLabel={t.sidebar.filters.hideCollectedAria}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--text-primary)]">
+                    {t.sidebar.filters.worldBuildings}
                     <span className="tabular ml-1.5 text-[var(--text-muted)]">
                       +{progressStats.worldBuildingsCount.toLocaleString()}
                     </span>
@@ -409,7 +418,7 @@ export function Sidebar({
                     checked={showWorldBuildings}
                     onChange={onToggleWorldBuildings}
                     accentVar="var(--accent-sky)"
-                    ariaLabel="显示全部社区测绘建筑档案"
+                    ariaLabel={t.sidebar.filters.worldBuildingsAria}
                   />
                 </div>
               </div>
@@ -418,9 +427,9 @@ export function Sidebar({
               <div>
                 <div className="flex items-center justify-between px-4 py-2.5 text-[13px]">
                   <span className="font-semibold text-[var(--text-secondary)]">
-                    实机图例
+                    {t.sidebar.legendHeading}
                     <span className="tabular ml-1.5 font-normal text-[var(--text-muted)]">
-                      {filteredLandmarks.length.toLocaleString()} 项显示
+                      {t.sidebar.legendShowingCount(filteredLandmarks.length)}
                     </span>
                   </span>
                   <div className="flex items-center gap-2">
@@ -429,7 +438,7 @@ export function Sidebar({
                       onClick={onSelectCoreCategories}
                       className="hud-transition text-[13px] text-[var(--accent-sky)] hover:underline"
                     >
-                      全开
+                      {t.sidebar.selectAll}
                     </button>
                     <span className="text-white/20">/</span>
                     <button
@@ -437,7 +446,7 @@ export function Sidebar({
                       onClick={onClearAllCategories}
                       className="hud-transition text-[13px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      清空
+                      {t.sidebar.clearAll}
                     </button>
                   </div>
                 </div>
@@ -447,6 +456,7 @@ export function Sidebar({
                     const active = activeCategories.has(cat.id);
                     const count = categoryCounts[cat.id] ?? 0;
                     const isExpanded = expandedCategory === cat.id;
+                    const catLabel = getCategoryLabel(cat.id, locale);
 
                     return (
                       <div key={cat.id}>
@@ -473,7 +483,7 @@ export function Sidebar({
                                 active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
                               }`}
                             >
-                              {cat.nameZh}
+                              {catLabel}
                             </span>
                             <span className="tabular ml-auto shrink-0 text-[13px] text-[var(--text-muted)]">
                               {count.toLocaleString()}
@@ -487,7 +497,7 @@ export function Sidebar({
                             type="checkbox"
                             checked={active}
                             onChange={() => onToggleCategory(cat.id)}
-                            aria-label={`在地图上显示${cat.nameZh}`}
+                            aria-label={t.sidebar.categoryToggleAria(catLabel)}
                             className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent-primary)]"
                           />
                         </div>
@@ -496,12 +506,12 @@ export function Sidebar({
                           <div className="bg-black/25 px-4 py-1.5">
                             {expandedNearestFive.length === 0 ? (
                               <p className="py-2 text-[13px] text-[var(--text-muted)]">
-                                当前筛选条件下该分类暂无匹配地点。
+                                {t.sidebar.categoryEmpty}
                               </p>
                             ) : (
                               <>
                                 <div className="py-1 text-[13px] text-[var(--text-muted)]">
-                                  距当前视口中心最近 5 处
+                                  {t.sidebar.nearestFiveHeading}
                                 </div>
                                 <ul className="divide-y divide-white/[0.06]">
                                   {expandedNearestFive.map(({ landmark: item, distanceMeters }) => (
@@ -522,10 +532,10 @@ export function Sidebar({
                                           </span>
                                           <div className="min-w-0">
                                             <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                                              {item.nameZh}
+                                              {getLandmarkDisplayName(item, locale)}
                                             </div>
                                             <div className="truncate text-[13px] text-[var(--text-muted)]">
-                                              {item.districtZh || item.areaZh}
+                                              {getLandmarkLocationLine(item, locale)}
                                             </div>
                                           </div>
                                         </div>
@@ -551,7 +561,9 @@ export function Sidebar({
                 <div>
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="text-[var(--text-secondary)]">
-                      {showWorldBuildings ? '全量点位探索' : '核心图例探索'}
+                      {showWorldBuildings
+                        ? t.sidebar.progress.allPoints
+                        : t.sidebar.progress.coreLegend}
                     </span>
                     <span className="tabular font-semibold text-[var(--text-primary)]">
                       {progressStats.displayNumerator.toLocaleString()} /{' '}
@@ -574,7 +586,7 @@ export function Sidebar({
                     className="hud-transition inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
                   >
                     <Download size={14} />
-                    <span>导出 JSON</span>
+                    <span>{t.sidebar.progress.exportJson}</span>
                   </button>
                   <button
                     type="button"
@@ -582,7 +594,7 @@ export function Sidebar({
                     className="hud-transition inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
                   >
                     <Upload size={14} />
-                    <span>导入 JSON</span>
+                    <span>{t.sidebar.progress.importJson}</span>
                   </button>
                 </div>
 
@@ -594,7 +606,7 @@ export function Sidebar({
                   className="hidden"
                 />
 
-                {importFeedback && (
+                {importFeedback && importFeedback.locale === locale && (
                   <p className={`text-[13px] ${importFeedback.ok ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-danger)]'}`}>
                     {importFeedback.message}
                   </p>
@@ -604,191 +616,23 @@ export function Sidebar({
           )}
 
           {activeTab === 'areas' && (
-            <div>
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[13px] text-[var(--text-muted)]">
-                <span>真实区域与街区树</span>
-                <span className="tabular">{dataset?.areas.length ?? 0} 个区域</span>
-              </div>
-
-              {!dataset || dataset.areas.length === 0 ? (
-                <div className="px-4 py-6 text-[13px] text-[var(--text-muted)]">
-                  正在加载真实区域数据...
-                </div>
-              ) : (
-                <div className="divide-y divide-white/10">
-                  {dataset.areas.map((area) => {
-                    const isExpanded = expandedAreaIds.has(area.id);
-                    const hasDistricts = area.districts.length > 0;
-                    return (
-                      <div key={area.id}>
-                        <div className="hud-transition flex items-center gap-1.5 px-3 py-2.5 hover:bg-[var(--surface-hover)]">
-                          <button
-                            type="button"
-                            onClick={() => hasDistricts && toggleAreaExpand(area.id)}
-                            disabled={!hasDistricts}
-                            className="hud-transition flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)] disabled:opacity-25"
-                            aria-label={isExpanded ? `收起${area.nameZh}街区` : `展开${area.nameZh}街区`}
-                          >
-                            {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onFlyToCoord(area.center, 3.5);
-                              closeOnMobile();
-                            }}
-                            className="min-w-0 flex-1 text-left"
-                          >
-                            <div className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                              {area.nameZh}
-                            </div>
-                            <div className="truncate text-[13px] text-[var(--text-muted)]">
-                              {area.nameEn} · <span className="tabular">{area.count}</span> 点
-                              {area.enterableCount > 0 && (
-                                <>
-                                  {' '}·{' '}
-                                  <span className="tabular text-[var(--accent-teal)]">
-                                    {area.enterableCount} 可进
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onFlyToCoord(area.center, 6);
-                              closeOnMobile();
-                            }}
-                            className="hud-transition shrink-0 rounded-md bg-white/[0.06] px-2.5 py-1 text-[13px] font-medium text-[var(--accent-sky)] hover:bg-white/[0.12]"
-                            title="直达 Z6 微距视图 (2 px/m)"
-                          >
-                            Z6 微距
-                          </button>
-                        </div>
-
-                        {isExpanded && hasDistricts && (
-                          <ul className="divide-y divide-white/[0.06] bg-black/25 pl-10 pr-3">
-                            {area.districts.map((dist) => (
-                              <li key={dist.id} className="flex items-center justify-between gap-2 py-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onFlyToCoord(dist.center, 5);
-                                    closeOnMobile();
-                                  }}
-                                  className="min-w-0 flex-1 text-left"
-                                >
-                                  <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                                    {dist.nameZh}
-                                  </div>
-                                  <div className="truncate text-[13px] text-[var(--text-muted)]">
-                                    {dist.nameEn} · <span className="tabular">{dist.count}</span> 点
-                                  </div>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onFlyToCoord(dist.center, 6);
-                                    closeOnMobile();
-                                  }}
-                                  className="hud-transition shrink-0 rounded-md px-2 py-1 text-[13px] text-[var(--text-secondary)] hover:bg-white/[0.08] hover:text-[var(--accent-sky)]"
-                                >
-                                  Z6 微距
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <AreasTabPanel
+              dataset={dataset}
+              expandedAreaIds={expandedAreaIds}
+              onToggleAreaExpand={toggleAreaExpand}
+              onFlyToCoord={onFlyToCoord}
+              onCloseMobile={closeOnMobile}
+            />
           )}
 
           {activeTab === 'pins' && (
-            <div className="divide-y divide-white/10">
-              <div className="space-y-2.5 px-4 py-3.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartPinTool();
-                    closeOnMobile();
-                  }}
-                  className="hud-transition flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2.5 text-[14px] font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
-                >
-                  <Flag size={16} />
-                  <span>在地图上放置新路标</span>
-                </button>
-                <p className="text-[13px] text-[var(--text-muted)]">
-                  右键点击地图任意位置也可快速添加自定义中文路标，数据自动保存在本地浏览器。
-                </p>
-              </div>
-
-              {customPins.length === 0 ? (
-                <div className="px-4 py-10 text-center">
-                  <div className="text-[14px] font-medium text-[var(--text-secondary)]">
-                    暂无自定义路标
-                  </div>
-                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-                    点击上方按钮或右键地图记录你的路线备忘点。
-                  </p>
-                </div>
-              ) : (
-                <ul className="divide-y divide-white/10">
-                  {customPins.map((pin) => (
-                    <li key={pin.id} className="px-4 py-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <MapPin size={16} className="mt-0.5 shrink-0" style={{ color: pin.color }} />
-                          <div className="min-w-0">
-                            <div className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                              {pin.title}
-                            </div>
-                            {pin.note && (
-                              <p className="mt-0.5 break-words text-[13px] text-[var(--text-secondary)]">
-                                {pin.note}
-                              </p>
-                            )}
-                            <div className="tabular mt-1 text-[13px] text-[var(--text-muted)]">
-                              X {pin.coords.gx} · Y {pin.coords.gy}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onFlyToCoord(pin.coords, 5.5);
-                              closeOnMobile();
-                            }}
-                            className="hud-transition flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-sky)]"
-                            title="飞往此路标"
-                            aria-label={`飞往${pin.title}`}
-                          >
-                            <Crosshair size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onRemoveCustomPin(pin.id)}
-                            className="hud-transition flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-red-500/15 hover:text-[var(--accent-danger)]"
-                            title="删除路标"
-                            aria-label={`删除${pin.title}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <PinsTabPanel
+              customPins={customPins}
+              onStartPinTool={onStartPinTool}
+              onRemoveCustomPin={onRemoveCustomPin}
+              onFlyToCoord={onFlyToCoord}
+              onCloseMobile={closeOnMobile}
+            />
           )}
         </div>
       </aside>

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 react、leaflet、../types/map、../utils/coords、../tiles/GtadbTileLayer、../tiles/GridDebugLayer、../data/landmarksLoader、./mapMarkers 与 ./MapToolOverlays
+ * [INPUT]: 依赖 react、leaflet、../i18n（useI18n、getAreaName、getDistrictName、getMessages）、../types/map、../utils/coords、../tiles/GtadbTileLayer、../tiles/GridDebugLayer、../data/landmarksLoader、./mapMarkers 与 ./MapToolOverlays
  * [OUTPUT]: 导出 MapCanvas 组件与 MapCanvasHandle、CursorTelemetry 接口
- * [POS]: 全屏 Leaflet L.CRS.Simple 实景瓦片地图画布核心，提供零抖动连续缩放、增量标记协调、无闪烁视图切换、GTA VI 实机雷达剪影与无边框制图区域字标
+ * [POS]: 全屏 Leaflet L.CRS.Simple 实景瓦片地图画布核心，提供零抖动连续缩放、增量标记协调、无闪烁视图切换、zh/en 双语区域字标与遥测联动
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -15,7 +15,16 @@ import {
 } from 'react';
 import L from 'leaflet';
 import { findNearestAreaAt } from '../data/landmarksLoader';
-import { createOverlayGridLayer } from '../tiles/GridDebugLayer';
+import {
+  getAreaName,
+  getDistrictName,
+  getMessages,
+  useI18n,
+} from '../i18n';
+import {
+  createOverlayGridLayer,
+  type OverlayGridLayer,
+} from '../tiles/GridDebugLayer';
 import {
   createCustomUrlTileLayer,
   createGtadbDayTileLayer,
@@ -30,7 +39,6 @@ import type {
   ToolMode,
 } from '../types/map';
 import {
-  escapeHtml,
   gameToLatLng,
   latLngToGame,
   MAX_MAP_ZOOM,
@@ -38,6 +46,10 @@ import {
 } from '../utils/coords';
 import type { MapViewport } from '../hooks/useMapState';
 import {
+  bindBlipTooltip,
+  bindCustomPinTooltip,
+  bindMeasureVertexTooltip,
+  buildBlipSignature,
   buildMarkerRenderPlan,
   createAreaLabelDivIcon,
   createCustomPinDivIcon,
@@ -52,6 +64,8 @@ export interface CursorTelemetry {
   coord: GameCoord;
   areaZh: string;
   districtZh: string;
+  areaEn?: string;
+  districtEn?: string;
 }
 
 export interface MapCanvasHandle {
@@ -98,45 +112,6 @@ const MAX_MAP_BOUNDS = L.latLngBounds([-1220, -220], [220, 1220]);
 const DEFAULT_RESET_COORD: GameCoord = { gx: -1800, gy: 1200 };
 const DEFAULT_RESET_ZOOM = 1.5;
 
-type OverlayLayerWithUpdater = L.GridLayer & {
-  updateOverlays: (next: OverlayOptions) => void;
-};
-
-/** 构造雷达图标悬停提示文案（严格转义防 XSS） */
-function buildBlipTooltipHtml(blip: StackedBlip, currentZoom: number): string {
-  const { landmark, stackCount, enterableStackedCount } = blip;
-  const locationPart = landmark.districtZh
-    ? `${landmark.areaZh} · ${landmark.districtZh}`
-    : landmark.areaZh;
-  const enterableTag = landmark.isEnterable ? ' · 可进入' : '';
-
-  if (stackCount > 0) {
-    const enterableHint =
-      enterableStackedCount > 0 ? `（含 ${enterableStackedCount} 处可进入）` : '';
-    const actionHint =
-      currentZoom < STACK_EXPAND_MAX_ZOOM ? '点击放大散开' : '点击查看主地标';
-    return `<strong>${escapeHtml(landmark.nameZh)}</strong><br/><span>附近另含 ${stackCount} 处地点${escapeHtml(
-      enterableHint,
-    )} · ${actionHint}</span>`;
-  }
-
-  return `<strong>${escapeHtml(landmark.nameZh)}</strong><br/><span>${escapeHtml(
-    locationPart + enterableTag,
-  )}</span>`;
-}
-
-/** 计算单个雷达图标的视觉状态签名，用于增量 diff 避免无意义 DOM 重建 */
-function buildBlipSignature(
-  blip: StackedBlip,
-  isSelected: boolean,
-  isCollected: boolean,
-  canExpandStack: boolean,
-): string {
-  return `${blip.landmark.blipType}|${blip.stackCount}|${blip.enterableStackedCount}|${
-    isSelected ? 1 : 0
-  }|${isCollected ? 1 : 0}|${blip.isMicroBuilding ? 1 : 0}|${canExpandStack ? 1 : 0}`;
-}
-
 /** 计算标记层级权重：选中最顶层 -> 叠堆/核心据点 -> 可进入 -> 普通点 -> 建筑微标 */
 function computeBlipZIndex(blip: StackedBlip, isSelected: boolean): number {
   if (isSelected) return 700;
@@ -171,16 +146,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   },
   ref,
 ) {
+  const { locale, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseTileLayerRef = useRef<L.GridLayer | null>(null);
   const activeSourceKeyRef = useRef<string | null>(null);
-  const overlayGridLayerRef = useRef<OverlayLayerWithUpdater | null>(null);
+  const overlayGridLayerRef = useRef<OverlayGridLayer | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
   const renderedMarkersRef = useRef<Map<string, RenderedBlipRecord>>(new Map());
   const areaLabelLayerRef = useRef<L.LayerGroup | null>(null);
   const customPinLayerRef = useRef<L.LayerGroup | null>(null);
   const measureLayerRef = useRef<L.LayerGroup | null>(null);
+  const lastCursorCoordRef = useRef<GameCoord | null>(null);
 
   const [pendingPinCoord, setPendingPinCoord] = useState<GameCoord | null>(null);
   const [overflowCount, setOverflowCount] = useState<number | null>(null);
@@ -188,6 +165,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   /* 保持最新回调与状态给 Leaflet 原生事件监听器 */
   const latestRef = useRef({
+    locale,
+    t,
     dataset,
     filteredLandmarks,
     selectedPoiId,
@@ -199,6 +178,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     onAddMeasurePoint,
   });
   latestRef.current = {
+    locale,
+    t,
     dataset,
     filteredLandmarks,
     selectedPoiId,
@@ -220,6 +201,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
     const rendered = renderedMarkersRef.current;
     const {
+      locale: currentLocale,
       dataset: currentDataset,
       filteredLandmarks: list,
       selectedPoiId: currentSelectedId,
@@ -268,15 +250,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         isSelected,
         isCollected,
         canExpandStack,
+        currentLocale,
       );
       const existing = rendered.get(id);
 
       if (existing) {
         existing.blip = blip;
         if (existing.signature !== nextSignature) {
-          existing.marker.setIcon(createGtaBlipDivIcon(blip, isCollected, isSelected));
+          existing.marker.setIcon(
+            createGtaBlipDivIcon(blip, isCollected, isSelected, currentLocale),
+          );
           existing.marker.setZIndexOffset(computeBlipZIndex(blip, isSelected));
-          existing.marker.setTooltipContent(buildBlipTooltipHtml(blip, currentZoom));
+          bindBlipTooltip(existing.marker, blip, currentZoom, currentLocale);
           existing.signature = nextSignature;
         }
         continue;
@@ -284,16 +269,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
       const [lat, lng] = gameToLatLng(landmark.coords);
       const marker = L.marker([lat, lng], {
-        icon: createGtaBlipDivIcon(blip, isCollected, isSelected),
+        icon: createGtaBlipDivIcon(blip, isCollected, isSelected, currentLocale),
         keyboard: true,
         zIndexOffset: computeBlipZIndex(blip, isSelected),
       });
 
-      marker.bindTooltip(buildBlipTooltipHtml(blip, currentZoom), {
-        className: 'leonida-tooltip',
-        direction: 'top',
-        offset: [0, -14],
-      });
+      bindBlipTooltip(marker, blip, currentZoom, currentLocale);
 
       marker.on('click', (event) => {
         L.DomEvent.stopPropagation(event);
@@ -355,7 +336,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     });
     map.setView([initLat, initLng], initialViewport.z);
 
-    const overlayLayer = createOverlayGridLayer(overlays);
+    const overlayLayer = createOverlayGridLayer(overlays, latestRef.current.locale);
     overlayLayer.addTo(map);
     overlayGridLayerRef.current = overlayLayer;
 
@@ -378,12 +359,25 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       cursorRafId = null;
       if (!pendingLatLng) return;
       const coord = latLngToGame(pendingLatLng.lat, pendingLatLng.lng);
+      lastCursorCoordRef.current = coord;
       const areas = latestRef.current.dataset?.areas ?? [];
       const nearest = areas.length > 0 ? findNearestAreaAt(areas, coord) : null;
+      const currentLocale = latestRef.current.locale;
+      const fallbackUnknown = latestRef.current.t.footer.unknownArea;
+      const areaZh = nearest
+        ? getAreaName(nearest.area, 'zh')
+        : getMessages('zh').footer.unknownArea;
+      const areaEn = nearest
+        ? getAreaName(nearest.area, 'en')
+        : getMessages('en').footer.unknownArea;
+      const districtZh = nearest?.district ? getDistrictName(nearest.district, 'zh') : '';
+      const districtEn = nearest?.district ? getDistrictName(nearest.district, 'en') : '';
       latestRef.current.onCursorMove({
         coord,
-        areaZh: nearest?.area.nameZh ?? '列奥尼达海域',
-        districtZh: nearest?.district?.nameZh ?? '',
+        areaZh: currentLocale === 'zh' ? areaZh || fallbackUnknown : areaZh,
+        districtZh,
+        areaEn: currentLocale === 'en' ? areaEn || fallbackUnknown : areaEn,
+        districtEn,
       });
     };
 
@@ -532,12 +526,31 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }, [viewMode, customTileUrl, mapReady]);
 
   /* -------------------------------------------------------------------------- */
-  /* 同步叠加层选项（米制网格 / 瓦片调试框）                                      */
+  /* 同步叠加层选项与语言（米制网格 / 瓦片调试框）                                */
   /* -------------------------------------------------------------------------- */
   useEffect(() => {
     if (!mapReady || !overlayGridLayerRef.current) return;
     overlayGridLayerRef.current.updateOverlays(overlays);
   }, [overlays, mapReady]);
+
+  useEffect(() => {
+    if (!mapReady || !overlayGridLayerRef.current) return;
+    overlayGridLayerRef.current.updateLocale(locale);
+  }, [locale, mapReady]);
+
+  /* 语言或数据集变化时刷新最近一次光标所在位置的双语遥测 */
+  useEffect(() => {
+    const coord = lastCursorCoordRef.current;
+    if (!coord || !dataset) return;
+    const nearest = dataset.areas.length > 0 ? findNearestAreaAt(dataset.areas, coord) : null;
+    onCursorMove({
+      coord,
+      areaZh: nearest ? getAreaName(nearest.area, 'zh') : getMessages('zh').footer.unknownArea,
+      districtZh: nearest?.district ? getDistrictName(nearest.district, 'zh') : '',
+      areaEn: nearest ? getAreaName(nearest.area, 'en') : getMessages('en').footer.unknownArea,
+      districtEn: nearest?.district ? getDistrictName(nearest.district, 'en') : '',
+    });
+  }, [locale, dataset, onCursorMove]);
 
   /* -------------------------------------------------------------------------- */
   /* 更新光标样式                                                                */
@@ -550,12 +563,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }, [toolMode, mapReady]);
 
   /* -------------------------------------------------------------------------- */
-  /* 筛选/收藏/选中变化时执行增量标记协调                                         */
+  /* 筛选/收藏/选中/语言变化时执行增量标记协调                                    */
   /* -------------------------------------------------------------------------- */
   useEffect(() => {
     if (!mapReady) return;
     reconcileMarkersInViewport();
-  }, [filteredLandmarks, collectedIds, selectedPoiId, mapReady, reconcileMarkersInViewport]);
+  }, [filteredLandmarks, collectedIds, selectedPoiId, locale, mapReady, reconcileMarkersInViewport]);
 
   /* -------------------------------------------------------------------------- */
   /* 渲染前 16 核心真实区域无边框 GTA VI 制图字标                                 */
@@ -572,7 +585,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     for (const area of coreAreas) {
       const [lat, lng] = gameToLatLng(area.center);
       const labelMarker = L.marker([lat, lng], {
-        icon: createAreaLabelDivIcon(area),
+        icon: createAreaLabelDivIcon(area, locale),
         zIndexOffset: 90,
       });
 
@@ -583,10 +596,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
       labelMarker.addTo(layer);
     }
-  }, [dataset, overlays.showLabels, mapReady]);
+  }, [dataset, overlays.showLabels, locale, mapReady]);
 
   /* -------------------------------------------------------------------------- */
-  /* 渲染用户自定义中文路标                                                      */
+  /* 渲染用户自定义路标                                                          */
   /* -------------------------------------------------------------------------- */
   useEffect(() => {
     const layer = customPinLayerRef.current;
@@ -596,19 +609,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     for (const pin of customPins) {
       const [lat, lng] = gameToLatLng(pin.coords);
       const marker = L.marker([lat, lng], {
-        icon: createCustomPinDivIcon(pin),
+        icon: createCustomPinDivIcon(pin, locale),
         zIndexOffset: 480,
       });
 
-      const noteLine = pin.note
-        ? `<br/><span style="color:#cbd5e1;">${escapeHtml(pin.note)}</span>`
-        : '';
-      const tipHtml = `<strong>${escapeHtml(pin.title)}</strong>${noteLine}<br/><span style="color:#94a3b8;font-variant-numeric:tabular-nums;">X ${pin.coords.gx} · Y ${pin.coords.gy}</span>`;
-      marker.bindTooltip(tipHtml, {
-        className: 'leonida-tooltip',
-        direction: 'top',
-        offset: [0, -24],
-      });
+      bindCustomPinTooltip(marker, pin, locale);
 
       marker.on('click', (event) => {
         L.DomEvent.stopPropagation(event);
@@ -616,7 +621,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
       marker.addTo(layer);
     }
-  }, [customPins, mapReady]);
+  }, [customPins, locale, mapReady]);
 
   /* -------------------------------------------------------------------------- */
   /* 渲染多段测距折线与顶点                                                      */
@@ -642,12 +647,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       const [lat, lng] = gameToLatLng(pt);
       const marker = L.marker([lat, lng], {
         icon: createMeasureVertexDivIcon(idx),
-        interactive: false,
+        interactive: true,
+        bubblingMouseEvents: true,
         zIndexOffset: 520,
       });
+      bindMeasureVertexTooltip(marker, idx, pt, locale);
       marker.addTo(layer);
     });
-  }, [measurePoints, mapReady]);
+  }, [measurePoints, locale, mapReady]);
 
   /* -------------------------------------------------------------------------- */
   /* 向父组件暴露命令式飞行与缩放方法                                             */
@@ -699,7 +706,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         ref={containerRef}
         className="h-full w-full"
         role="application"
-        aria-label="GTA 6 列奥尼达实景互动地图"
+        aria-label={t.meta.pageTitle}
       />
       <MapToolOverlays
         toolMode={toolMode}

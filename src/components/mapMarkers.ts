@@ -1,12 +1,23 @@
 /**
- * [INPUT]: 依赖 leaflet、../types/map、../utils/coords（坐标换算与 escapeHtml 转义）与 ./gtaBlipIcons（28 种实机雷达剪影）
- * [OUTPUT]: 导出 GTA VI LOD 分层与像素半径邻近叠堆规划器（buildMarkerRenderPlan）、实机剪影 DivIcon（createGtaBlipDivIcon）、无边框制图区域字标（createAreaLabelDivIcon）与路标/测距 DivIcon
- * [POS]: MapCanvas 的纯渲染辅助层，实现 Pause Map 三级 LOD、邻近优先叠堆（+N 角标）与防 XSS 标记构造
+ * [INPUT]: 依赖 leaflet、../i18n（getLandmarkDisplayName、getLandmarkLocationLine、getMessages）、../types/map、../utils/coords（坐标换算与 escapeHtml 转义）与 ./gtaBlipIcons（28 种实机雷达剪影）
+ * [OUTPUT]: 导出 GTA VI LOD 分层与像素半径邻近叠堆规划器（buildMarkerRenderPlan）、签名构造（buildBlipSignature）、实机剪影 DivIcon（createGtaBlipDivIcon）、双语提示绑定（bindBlipTooltip、bindCustomPinTooltip、bindMeasureVertexTooltip）与区域/路标/测距 DivIcon
+ * [POS]: MapCanvas 的纯渲染辅助层，实现 Pause Map 三级 LOD、邻近优先叠堆（+N 角标）、zh/en 双语标注与防 XSS 标记构造
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
 import L from 'leaflet';
-import type { CustomPin, RealAreaSummary, RealLandmark } from '../types/map';
+import {
+  getLandmarkDisplayName,
+  getLandmarkLocationLine,
+  getMessages,
+} from '../i18n';
+import type {
+  CustomPin,
+  GameCoord,
+  Locale,
+  RealAreaSummary,
+  RealLandmark,
+} from '../types/map';
 import { escapeHtml, gameToLatLng } from '../utils/coords';
 import { getBlipColor, getBlipSvgMarkup } from './gtaBlipIcons';
 
@@ -207,6 +218,85 @@ export function buildMarkerRenderPlan(
   };
 }
 
+/** 计算单个雷达图标的视觉与双语状态签名，用于增量 diff 避免无意义 DOM 重建 */
+export function buildBlipSignature(
+  blip: StackedBlip,
+  isSelected: boolean,
+  isCollected: boolean,
+  canExpandStack: boolean,
+  locale: Locale = 'zh',
+): string {
+  return `${locale}|${blip.landmark.blipType}|${blip.stackCount}|${blip.enterableStackedCount}|${
+    isSelected ? 1 : 0
+  }|${isCollected ? 1 : 0}|${blip.isMicroBuilding ? 1 : 0}|${canExpandStack ? 1 : 0}`;
+}
+
+/** 构造雷达图标悬停提示文案（双语本地化并严格转义防 XSS） */
+export function buildBlipTooltipHtml(
+  blip: StackedBlip,
+  currentZoom: number,
+  locale: Locale = 'zh',
+): string {
+  const { landmark, stackCount, enterableStackedCount } = blip;
+  const msg = getMessages(locale).map;
+  const displayName = getLandmarkDisplayName(landmark, locale);
+  const locationPart = getLandmarkLocationLine(landmark, locale);
+
+  const flags: string[] = [];
+  if (landmark.isEnterable) {
+    flags.push(msg.enterableTag);
+  }
+  if (landmark.isUnconfirmed) {
+    flags.push(msg.unconfirmedTag);
+  }
+  const flagsPart = flags.length > 0 ? ` · ${flags.join(' · ')}` : '';
+
+  if (stackCount > 0) {
+    if (locale === 'en') {
+      const enterableHint =
+        enterableStackedCount > 0 ? ` (${enterableStackedCount} enterable)` : '';
+      const actionHint =
+        currentZoom < STACK_EXPAND_MAX_ZOOM ? 'Click to zoom & expand' : 'Click to inspect';
+      const stackLabel =
+        stackCount === 1 ? '1 more spot nearby' : `${stackCount} more spots nearby`;
+      return `<strong>${escapeHtml(displayName)}</strong><br/><span>${escapeHtml(
+        `${stackLabel}${enterableHint} · ${actionHint}`,
+      )}</span>`;
+    }
+
+    const enterableHint =
+      enterableStackedCount > 0 ? `（含 ${enterableStackedCount} 处可进入）` : '';
+    const actionHint =
+      currentZoom < STACK_EXPAND_MAX_ZOOM ? '点击放大散开' : '点击查看主地标';
+    return `<strong>${escapeHtml(displayName)}</strong><br/><span>${escapeHtml(
+      `附近另含 ${stackCount} 处地点${enterableHint} · ${actionHint}`,
+    )}</span>`;
+  }
+
+  return `<strong>${escapeHtml(displayName)}</strong><br/><span>${escapeHtml(
+    locationPart + flagsPart,
+  )}</span>`;
+}
+
+/** 为雷达图标绑定或刷新双语悬停 Tooltip */
+export function bindBlipTooltip(
+  marker: L.Marker,
+  blip: StackedBlip,
+  currentZoom: number,
+  locale: Locale = 'zh',
+): void {
+  const html = buildBlipTooltipHtml(blip, currentZoom, locale);
+  if (marker.getTooltip()) {
+    marker.setTooltipContent(html);
+    return;
+  }
+  marker.bindTooltip(html, {
+    className: 'leonida-tooltip',
+    direction: 'top',
+    offset: [0, -14],
+  });
+}
+
 /**
  * 构造 GTA VI 实机雷达剪影 DivIcon：
  * - 无圆形大底框，直接使用高对比纯净剪影 + 硬朗暗色轮廓阴影
@@ -220,7 +310,9 @@ export function createGtaBlipDivIcon(
   blip: StackedBlip,
   isCollected: boolean,
   isSelected: boolean,
+  locale: Locale = 'zh',
 ): L.DivIcon {
+  void locale;
   const { landmark, stackCount, isMicroBuilding } = blip;
 
   /* 社区建筑档案单点：9px 精致菱形微标（保留 18px 舒适点选热区） */
@@ -306,10 +398,34 @@ export function createGtaBlipDivIcon(
 }
 
 /** 构造无边框 GTA VI 制图区域字标 DivIcon（纯白粗体 + 暗色文字光晕，严格 >= 13px，严格转义防 XSS） */
-export function createAreaLabelDivIcon(area: RealAreaSummary): L.DivIcon {
+export function createAreaLabelDivIcon(
+  area: RealAreaSummary,
+  locale: Locale = 'zh',
+): L.DivIcon {
+  if (locale === 'en') {
+    const safeEn = escapeHtml((area.nameEn || area.nameZh).toUpperCase());
+    const html = `
+      <div class="gta-region-text">
+        <div style="
+          color:#f8fafc;
+          font-size:16px;
+          font-weight:800;
+          letter-spacing:0.1em;
+          line-height:1.2;
+        ">${safeEn}</div>
+      </div>
+    `;
+    return L.divIcon({
+      className: 'leonida-area-label-wrapper',
+      html,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+  }
+
   const safeZh = escapeHtml(area.nameZh);
   const safeEn = escapeHtml(area.nameEn.toUpperCase());
-  const showEn = area.nameEn && area.nameEn !== area.nameZh;
+  const showEn = Boolean(area.nameEn && area.nameEn !== area.nameZh);
 
   const html = `
     <div class="gta-region-text">
@@ -344,7 +460,11 @@ export function createAreaLabelDivIcon(area: RealAreaSummary): L.DivIcon {
 }
 
 /** 构造用户自定义路标 DivIcon */
-export function createCustomPinDivIcon(pin: CustomPin): L.DivIcon {
+export function createCustomPinDivIcon(
+  pin: CustomPin,
+  locale: Locale = 'zh',
+): L.DivIcon {
+  void locale;
   const safeColor = escapeHtml(pin.color);
   const html = `
     <div style="
@@ -377,6 +497,31 @@ export function createCustomPinDivIcon(pin: CustomPin): L.DivIcon {
   });
 }
 
+/** 为自定义路标绑定或刷新双语悬停 Tooltip（严格转义防 XSS） */
+export function bindCustomPinTooltip(
+  marker: L.Marker,
+  pin: CustomPin,
+  locale: Locale = 'zh',
+): void {
+  const msg = getMessages(locale).map;
+  const noteText = pin.note.trim() || msg.pinDefaultNote;
+  const tipHtml = `<strong>${escapeHtml(pin.title)}</strong><br/><span style="color:#cbd5e1;">${escapeHtml(
+    noteText,
+  )}</span><br/><span style="color:#94a3b8;font-variant-numeric:tabular-nums;">X ${pin.coords.gx} · Y ${pin.coords.gy}</span><br/><span style="color:#94a3b8;">${escapeHtml(
+    msg.pinClickHint,
+  )}</span>`;
+
+  if (marker.getTooltip()) {
+    marker.setTooltipContent(tipHtml);
+    return;
+  }
+  marker.bindTooltip(tipHtml, {
+    className: 'leonida-tooltip',
+    direction: 'top',
+    offset: [0, -24],
+  });
+}
+
 /** 构造测距顶点 DivIcon */
 export function createMeasureVertexDivIcon(index: number): L.DivIcon {
   const html = `
@@ -402,5 +547,26 @@ export function createMeasureVertexDivIcon(index: number): L.DivIcon {
     html,
     iconSize: [24, 24],
     iconAnchor: [12, 12],
+  });
+}
+
+/** 为测距顶点绑定双语坐标 Tooltip（严格转义防 XSS） */
+export function bindMeasureVertexTooltip(
+  marker: L.Marker,
+  index: number,
+  coord: GameCoord,
+  locale: Locale = 'zh',
+): void {
+  const title = locale === 'en' ? `Point ${index + 1}` : `测距点 ${index + 1}`;
+  const tipHtml = `<strong>${escapeHtml(title)}</strong><br/><span style="color:#94a3b8;font-variant-numeric:tabular-nums;">X ${coord.gx} · Y ${coord.gy}</span>`;
+
+  if (marker.getTooltip()) {
+    marker.setTooltipContent(tipHtml);
+    return;
+  }
+  marker.bindTooltip(tipHtml, {
+    className: 'leonida-tooltip',
+    direction: 'top',
+    offset: [0, -14],
   });
 }

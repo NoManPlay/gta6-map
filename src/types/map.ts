@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 无外部依赖，定义基于真实 gtadb.org 官方瓦片与 GTA VI 实机图例分类体系的全站共享契约
- * [OUTPUT]: 导出 GameCoord、TileViewMode、OverlayOptions、LandmarkCategory（9 核心实机分类 + 1 建筑档案）、BlipIconType（28 实机雷达图标）、RealLandmark 等契约
+ * [OUTPUT]: 导出 Locale、GameCoord、TileViewMode、OverlayOptions、LandmarkCategory（9 核心实机分类 + 1 建筑档案）、BlipIconType（28 实机雷达图标）、RealLandmark 等契约
  * [POS]: 全站类型契约中心，被 utils/、data/、tiles/、hooks/、components/ 共同引用
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -10,6 +10,9 @@ export interface GameCoord {
   gx: number;
   gy: number;
 }
+
+/** 支持的界面语言（简体中文 / English） */
+export type Locale = 'zh' | 'en';
 
 /** 底图视图模式（基于真实 day 官方瓦片 + 滤镜模式 + 自定义外部瓦片源） */
 export type TileViewMode = 'day' | 'night' | 'contrast' | 'custom';
@@ -161,6 +164,7 @@ export interface PersistedUserState {
   viewMode: TileViewMode;
   customTileUrl: string;
   overlays: OverlayOptions;
+  locale?: Locale;
 }
 
 /** 当前缩放层级对应的真实比例尺与 LOD 描述 */
@@ -181,4 +185,5 @@ export interface MapHashState {
   gy?: number;
   mode?: TileViewMode;
   poi?: string;
+  lang?: Locale;
 }

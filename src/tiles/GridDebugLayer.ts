@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 leaflet 的 GridLayer、../types/map 的 OverlayOptions、../utils/coords 的坐标系常量与 DAY_TILE_RANGES/isDayTileInBounds
- * [OUTPUT]: 导出 getMetricGridStepMeters、tileCoordsToGameBounds、OverlayGridLayer 类型与 createOverlayGridLayer 工厂函数
- * [POS]: src/tiles/ 的实时叠加网格层，负责真实米制坐标网与 Z/Y/X 瓦片边界调试框的按需 Canvas 绘制
+ * [INPUT]: 依赖 leaflet 的 GridLayer、../i18n 的 getMessages、../types/map 的 Locale 与 OverlayOptions、../utils/coords 的坐标系常量与 DAY_TILE_RANGES/isDayTileInBounds
+ * [OUTPUT]: 导出 getMetricGridStepMeters、tileCoordsToGameBounds、OverlayGridLayer 类型（含 updateOverlays 与 updateLocale）与 createOverlayGridLayer 工厂函数
+ * [POS]: src/tiles/ 的实时叠加网格层，负责真实米制坐标网与双语 Z/Y/X 瓦片边界调试框的按需 Canvas 绘制
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
 import L from 'leaflet';
-import type { OverlayOptions } from '../types/map';
+import { getMessages } from '../i18n';
+import type { Locale, OverlayOptions } from '../types/map';
 import {
   CRS_BASE_SIZE,
   DAY_TILE_RANGES,
@@ -31,9 +32,10 @@ export interface TileGameBounds {
   tileSpanMeters: number;
 }
 
-/** 支持动态切换叠加开关的调试网格图层 */
+/** 支持动态切换叠加开关与界面语言的调试网格图层 */
 export type OverlayGridLayer = L.GridLayer & {
   updateOverlays: (next: OverlayOptions) => void;
+  updateLocale: (next: Locale) => void;
 };
 
 /**
@@ -184,8 +186,13 @@ function drawMetricGrid(
 }
 
 /** 绘制瓦片边框、Z/Y/X 调试标签与越界空白告警 */
-function drawTileDebugOverlay(ctx: CanvasRenderingContext2D, coords: L.Coords): void {
+function drawTileDebugOverlay(
+  ctx: CanvasRenderingContext2D,
+  coords: L.Coords,
+  locale: Locale,
+): void {
   const inBounds = isDayTileInBounds(coords.z, coords.x, coords.y);
+  const tileDebugMsg = getMessages(locale).map.tileDebug;
 
   ctx.save();
 
@@ -218,19 +225,25 @@ function drawTileDebugOverlay(ctx: CanvasRenderingContext2D, coords: L.Coords): 
   ctx.fillStyle = inBounds ? 'rgba(253, 230, 138, 0.96)' : 'rgba(254, 202, 202, 0.96)';
   ctx.fillText(coordLabel, 10, 4 + badgeH / 2);
 
-  // 超出 DAY_TILE_RANGES[z] 时在中央清晰标注「越界空白」
+  // 超出 DAY_TILE_RANGES[z] 时在中央清晰标注越界告警
   if (!inBounds) {
-    const centerText = '越界空白';
-    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    const centerText = tileDebugMsg.outOfBounds;
+    const centerFont =
+      '600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    const subFont =
+      '500 9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
     const range = DAY_TILE_RANGES[coords.z];
     const subText = range
-      ? `有效 X[${range.minX}..${range.maxX}] Y[${range.minY}..${range.maxY}]`
-      : `Z${coords.z} 无原生瓦片`;
+      ? tileDebugMsg.validRange(range.minX, range.maxX, range.minY, range.maxY)
+      : tileDebugMsg.noNativeTiles(coords.z);
 
-    const pillW = 148;
+    ctx.font = centerFont;
+    const centerW = ctx.measureText(centerText).width;
+    ctx.font = subFont;
+    const subW = ctx.measureText(subText).width;
+
+    const pillW = Math.min(TILE_PIXEL_SIZE - 16, Math.max(152, Math.ceil(Math.max(centerW, subW)) + 16));
     const pillH = 36;
     const pillX = (TILE_PIXEL_SIZE - pillW) / 2;
     const pillY = (TILE_PIXEL_SIZE - pillH) / 2;
@@ -240,10 +253,13 @@ function drawTileDebugOverlay(ctx: CanvasRenderingContext2D, coords: L.Coords): 
     ctx.strokeStyle = 'rgba(248, 113, 113, 0.5)';
     ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, pillH - 1);
 
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = centerFont;
     ctx.fillStyle = 'rgba(252, 165, 165, 0.96)';
     ctx.fillText(centerText, TILE_PIXEL_SIZE / 2, pillY + 13);
 
-    ctx.font = '500 9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    ctx.font = subFont;
     ctx.fillStyle = 'rgba(254, 202, 202, 0.78)';
     ctx.fillText(subText, TILE_PIXEL_SIZE / 2, pillY + 27);
   }
@@ -253,8 +269,9 @@ function drawTileDebugOverlay(ctx: CanvasRenderingContext2D, coords: L.Coords): 
 
 class MetricAndDebugGridLayer extends L.GridLayer {
   private overlays: OverlayOptions;
+  private locale: Locale;
 
-  constructor(initialOverlays: OverlayOptions) {
+  constructor(initialOverlays: OverlayOptions, initialLocale: Locale = 'zh') {
     super({
       tileSize: TILE_PIXEL_SIZE,
       minZoom: MIN_MAP_ZOOM,
@@ -268,6 +285,7 @@ class MetricAndDebugGridLayer extends L.GridLayer {
       zIndex: 20,
     });
     this.overlays = { ...initialOverlays };
+    this.locale = initialLocale;
   }
 
   updateOverlays(next: OverlayOptions): void {
@@ -278,6 +296,14 @@ class MetricAndDebugGridLayer extends L.GridLayer {
     this.overlays = { ...next };
 
     if (visualChanged) {
+      this.redraw();
+    }
+  }
+
+  updateLocale(next: Locale): void {
+    if (this.locale === next) return;
+    this.locale = next;
+    if (this.overlays.showTileDebug || this.overlays.showMetricGrid) {
       this.redraw();
     }
   }
@@ -313,7 +339,7 @@ class MetricAndDebugGridLayer extends L.GridLayer {
     }
 
     if (showTileDebug) {
-      drawTileDebugOverlay(ctx, coords);
+      drawTileDebugOverlay(ctx, coords, this.locale);
     }
 
     return canvas;
@@ -321,8 +347,11 @@ class MetricAndDebugGridLayer extends L.GridLayer {
 }
 
 /**
- * 创建米制坐标网与 Z/Y/X 瓦片调试叠加层，支持通过 updateOverlays 动态刷新
+ * 创建米制坐标网与 Z/Y/X 瓦片调试叠加层，支持通过 updateOverlays 与 updateLocale 动态刷新
  */
-export function createOverlayGridLayer(initialOverlays: OverlayOptions): OverlayGridLayer {
-  return new MetricAndDebugGridLayer(initialOverlays);
+export function createOverlayGridLayer(
+  initialOverlays: OverlayOptions,
+  initialLocale: Locale = 'zh',
+): OverlayGridLayer {
+  return new MetricAndDebugGridLayer(initialOverlays, initialLocale);
 }
