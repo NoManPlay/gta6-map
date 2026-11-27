@@ -49,6 +49,8 @@ export const EN_MESSAGES: Messages = {
     },
     langToggleAria: 'Switch language to Simplified Chinese',
     langToggleTitle: 'Switch Language (中文 / EN)',
+    githubAria: 'View source repository on GitHub',
+    githubTitle: 'GitHub Repository (NoManPlay/gta6-map)',
   },
   sidebar: {
     searchPlaceholder: 'Search places, districts or Florida sites (/)',

@@ -51,6 +51,8 @@ export interface Messages {
     };
     langToggleAria: string;
     langToggleTitle: string;
+    githubAria: string;
+    githubTitle: string;
   };
   sidebar: {
     searchPlaceholder: string;
