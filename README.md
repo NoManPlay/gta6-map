@@ -4,7 +4,7 @@
 
 ## Overview
 
-`gta6-map` is a bilingual interactive map web application for the state of Leonida in Grand Theft Auto VI. It renders `gtadb.org` official Z0-Z6 raster tiles (`2 px/m`) alongside `4,362` coordinate-verified landmarks (`385` enterable interiors) in a full-viewport Leaflet canvas.
+`gta6-map` is an unofficial bilingual interactive map for the state of Leonida in Grand Theft Auto VI. It renders community-sourced Z0-Z6 raster tiles and landmarks from gtadb.org. The map sidebar shows the total in the loaded dataset, before any filters; the number may change as the upstream dataset is refreshed.
 
 - **Live Demo**: [https://nomanplay.github.io/gta6-map/](https://nomanplay.github.io/gta6-map/)
 - **Repository**: [NoManPlay/gta6-map](https://github.com/NoManPlay/gta6-map)
@@ -12,7 +12,7 @@
 ## Features
 
 - **Automatic Bilingual Localization (`zh` / `en`)**: Detects browser locale via `navigator.languages` and `Intl`, supports `?lang=` and `#lang=` query/hash overrides, and provides an instant `中 / EN` toggle without freezing browser auto-matching.
-- **Official Coordinate Projection & Tile Modes**: Maps official `[-16384, +16384]` metric coordinates onto `Leaflet CRS.Simple` with Z0-Z6 tile bounds clamping (zero out-of-bounds 404 requests) plus Day, Night, Contrast, and Custom tile URL modes.
+- **Coordinate Projection & Tile Modes**: Maps `[-16384, +16384]` metric coordinates onto `Leaflet CRS.Simple` with Z0-Z6 tile bounds clamping (zero out-of-bounds 404 requests) plus Day, Night, Contrast, and Custom tile URL modes.
 - **Map Index & Vector Blips**: Implements the GTA VI 9+1 Map Index category system and 28 vector SVG radar blips with LOD tiering and proximity stacking.
 - **Search & Real-World References**: Full-text search across Chinese names, English names, areas/districts, and Florida reference addresses, with OpenStreetMap reference links in the detail drawer.
 - **Cartography Tools & Persistence**: Multi-point distance measurement (with supercar and helicopter ETA estimates), custom pins, metric and Z/Y/X tile debug grids, `localStorage` v3 persistence, and JSON state import/export.
@@ -61,7 +61,7 @@ npm run dev
 ```text
 gta6-map/
 ├── public/
-│   ├── tiles/day/          # Official gtadb.org Z0-Z6 raster tiles ({z}/{z},{y},{x}.jpg, 2 px/m)
+│   ├── tiles/day/          # Community-sourced gtadb.org Z0-Z6 raster tiles ({z}/{z},{y},{x}.jpg, 2 px/m)
 │   └── data/               # Raw gtadb.org landmarks JSON and compiled landmarks-cn.json
 ├── src/
 │   ├── types/              # Shared geometry, locale, 9+1 category, 28 blip, and storage contracts

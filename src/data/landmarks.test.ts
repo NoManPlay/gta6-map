@@ -49,7 +49,7 @@ describe('public/data/landmarks-cn.json 真实数据集完整性', () => {
     expect(actualEnterable).toBe(dataset.meta.enterableCount);
   });
 
-  it('所有 4,306 条点位均拥有合法 9+1 分类、28 雷达图标、有效 LOD 优先级与官方米制坐标', () => {
+  it('数据集内所有点位均拥有合法 9+1 分类、28 雷达图标、有效 LOD 优先级与官方米制坐标', () => {
     const validCategories = new Set<LandmarkCategory>(
       LANDMARK_CATEGORIES.map((c) => c.id),
     );

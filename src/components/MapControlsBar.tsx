@@ -109,9 +109,9 @@ export function MapControlsBar({
   return (
     <div
       ref={containerRef}
-      className="fixed right-3 top-3 z-[530] flex flex-nowrap items-center gap-1.5 sm:gap-2"
+      className="fixed left-3 right-3 top-16 z-[530] flex flex-wrap items-center justify-end gap-1.5 sm:left-auto sm:top-3 sm:flex-nowrap sm:gap-2"
     >
-      {/* 底图视图模式单行分段条 */}
+      {/* 底图视图模式分段条 */}
       <div
         className="hud-panel flex h-10 shrink-0 items-center gap-0.5 rounded-xl p-1"
         role="group"
@@ -248,7 +248,7 @@ export function MapControlsBar({
 
       {/* 图层与自定义瓦片弹出面板 */}
       {popoverOpen && (
-        <div className="hud-panel absolute right-0 top-12 w-[min(92vw,336px)] overflow-hidden rounded-xl text-[13px]">
+        <div className="hud-panel absolute right-0 top-full mt-2 w-[min(92vw,336px)] overflow-hidden rounded-xl text-[13px]">
           <div className="gta-accent-bar" aria-hidden="true" />
 
           <div className="divide-y divide-white/10">

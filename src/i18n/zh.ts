@@ -13,8 +13,9 @@ export const ZH_MESSAGES: Messages = {
     htmlLang: 'zh-CN',
   },
   brand: {
+    datasetTotal: (count) => `本数据集共 ${count.toLocaleString('zh-CN')} 个地标`,
     title: '列奥尼达全境图',
-    subtitle: 'GTA VI 实景测绘交互地图',
+    subtitle: 'GTA VI 非官方互动地图',
     closeSidebarAria: '收起侧栏面板',
     openSidebarAria: '展开列奥尼达图例面板',
     openSidebarButton: '图例面板',
@@ -26,7 +27,7 @@ export const ZH_MESSAGES: Messages = {
   },
   controls: {
     viewModes: {
-      day: '官方实景',
+      day: '日间地图',
       night: '暗夜',
       contrast: '高对比',
       custom: '自定义',
@@ -45,7 +46,7 @@ export const ZH_MESSAGES: Messages = {
       customTileUrlLabel: '外部瓦片模板 URL',
       customTileUrlPlaceholder: 'https://.../tiles/{z}/{y}/{x}.webp',
       applyUrl: '应用',
-      backToOfficial: '切回官方实景',
+      backToOfficial: '切回日间地图',
     },
     langToggleAria: '切换界面语言为英文',
     langToggleTitle: '切换语言 (中文 / English)',
