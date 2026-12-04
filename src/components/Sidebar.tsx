@@ -238,6 +238,7 @@ export function Sidebar({
             : 'pointer-events-none -translate-x-[380px] opacity-0'
         }`}
         aria-label={t.brand.title}
+        inert={!open}
       >
         <div className="gta-accent-bar shrink-0" aria-hidden="true" />
 
@@ -257,6 +258,11 @@ export function Sidebar({
             <div className="mt-0.5 truncate text-[13px] text-[var(--text-muted)]">
               {t.brand.subtitle}
             </div>
+            {dataset && (
+              <div className="mt-0.5 text-[13px] text-[var(--text-muted)]">
+                {t.brand.datasetTotal(dataset.landmarks.length)}
+              </div>
+            )}
           </div>
           <button
             type="button"
