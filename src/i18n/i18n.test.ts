@@ -116,6 +116,11 @@ describe('i18n runtime & dictionaries', () => {
     expect(EN_MESSAGES.tabs.legend).toBe('Legend');
   });
 
+  it('formats the current dataset size in both languages', () => {
+    expect(EN_MESSAGES.brand.datasetTotal(1234)).toBe('1,234 landmarks in this dataset');
+    expect(ZH_MESSAGES.brand.datasetTotal(1234)).toBe('本数据集共 1,234 个地标');
+  });
+
   it('formats landmark names, subtitles, tags, LOD tiers, and travel times cleanly per locale', () => {
     expect(getLandmarkDisplayName(SAMPLE_NAMED_LANDMARK, 'zh')).toBe('海景酒店');
     expect(getLandmarkDisplayName(SAMPLE_NAMED_LANDMARK, 'en')).toBe('Ocean View Hotel');

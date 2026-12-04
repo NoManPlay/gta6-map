@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-`gta6-map` 是一款面向《Grand Theft Auto VI》列奥尼达州（Leonida）的双语互动地图 Web 应用，基于 `gtadb.org` 官方实机 Z0-Z6 栅格瓦片（`2 px/m`）与 `4,362` 条经坐标校验的真实地标数据（含 `385` 处可进入室内场所）构建。
+`gta6-map` 是一款面向《Grand Theft Auto VI》列奥尼达州（Leonida）的非官方双语互动地图，使用 gtadb.org 社区提供的 Z0-Z6 地图瓦片与地标数据。地图侧栏显示当前加载的地标总数，不受筛选影响，并会随上游数据更新。
 
 - **在线演示**：[https://nomanplay.github.io/gta6-map/](https://nomanplay.github.io/gta6-map/)
 - **代码仓库**：[NoManPlay/gta6-map](https://github.com/NoManPlay/gta6-map)
@@ -12,7 +12,7 @@
 ## 核心特性
 
 - **浏览器语言自动匹配与双语切换（`zh` / `en`）**：通过 `navigator.languages` 与 `Intl` 自动识别浏览器语言，支持 `?lang=` / `#lang=` 查询与 Hash 参数覆写，并提供顶栏 `中 / EN` 即时切换（不锁定浏览器自动匹配行为）。
-- **官方坐标系投影与多模式瓦片**：基于 `Leaflet CRS.Simple` 精确映射官方 `[-16384, +16384]` 米制坐标，实现 Z0-Z6 瓦片边界裁剪（零越界 404），支持日间（Day）、暗夜（Night）、高对比（Contrast）与自定义（Custom）瓦片 URL 模式。
+- **坐标系投影与多模式瓦片**：基于 `Leaflet CRS.Simple` 映射 `[-16384, +16384]` 米制坐标，实现 Z0-Z6 瓦片边界裁剪（零越界 404），支持日间（Day）、暗夜（Night）、高对比（Contrast）与自定义（Custom）瓦片 URL 模式。
 - **地图图例与矢量雷达图标**：还原 GTA VI 9+1 地图图例分类与 28 种 SVG 矢量雷达 Blip 图标，支持 LOD 优先级分层与邻近点位聚合叠堆。
 - **多维检索与佛罗里达现实原型**：支持中文地名、英文地名、区域街区及现实佛罗里达地址实时检索，详情抽屉附带 OpenStreetMap 现实原型参考链接。
 - **制图工具与本地存档**：支持多点测距（含超跑与直升机耗时估算）、自定义插旗标记、真实米制与 Z/Y/X 瓦片调试网格、`localStorage` v3 进度存档及 JSON 导入/导出。
@@ -61,7 +61,7 @@ npm run dev
 ```text
 gta6-map/
 ├── public/
-│   ├── tiles/day/          # gtadb.org 官方实机 Z0-Z6 栅格瓦片（{z}/{z},{y},{x}.jpg，2 px/m）
+│   ├── tiles/day/          # gtadb.org 社区 Z0-Z6 栅格瓦片（{z}/{z},{y},{x}.jpg，2 px/m）
 │   └── data/               # gtadb.org 原始地标 JSON 与编译后的 landmarks-cn.json
 ├── src/
 │   ├── types/              # 全站几何坐标、语言类型、9+1 分类、28 雷达图标与存储契约

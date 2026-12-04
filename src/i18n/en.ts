@@ -13,8 +13,9 @@ export const EN_MESSAGES: Messages = {
     htmlLang: 'en',
   },
   brand: {
+    datasetTotal: (count) => `${count.toLocaleString('en')} landmarks in this dataset`,
     title: 'Leonida Atlas',
-    subtitle: 'GTA VI Interactive Tile Map',
+    subtitle: 'Unofficial GTA VI Interactive Map',
     closeSidebarAria: 'Collapse sidebar panel',
     openSidebarAria: 'Open Leonida legend panel',
     openSidebarButton: 'Legend',
