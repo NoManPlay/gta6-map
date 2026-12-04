@@ -80,8 +80,8 @@ export function TelemetryFooter({
 
   const attributionTitle =
     locale === 'en'
-      ? 'Map tiles & landmark data source: gtadb.org (CC BY 4.0)'
-      : '地图瓦片与地标数据来源：gtadb.org (CC BY 4.0)';
+      ? 'Map tiles and data: gtadb.org and all contributors, CC BY 4.0'
+      : '地图瓦片与数据：gtadb.org 及所有贡献者，CC BY 4.0';
 
   return (
     <footer className="pointer-events-none fixed bottom-3 left-3 right-3 z-[525] flex items-center justify-between gap-2">
@@ -169,8 +169,9 @@ export function TelemetryFooter({
           href="https://gtadb.org"
           target="_blank"
           rel="noopener noreferrer"
-          className="hud-panel hud-transition hidden h-10 items-center rounded-xl px-3 text-[13px] whitespace-nowrap text-[var(--text-muted)] hover:text-[var(--text-primary)] sm:inline-flex"
+          className="hud-panel hud-transition absolute bottom-11 right-0 inline-flex min-h-6 items-center rounded-md px-2 text-[12px] whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:static sm:h-10 sm:rounded-xl sm:px-3 sm:text-[13px]"
           title={attributionTitle}
+          aria-label={attributionTitle}
         >
           CC BY 4.0 · gtadb.org
         </a>

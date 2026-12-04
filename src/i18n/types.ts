@@ -15,6 +15,7 @@ export interface Messages {
     htmlLang: string;
   };
   brand: {
+    datasetTotal: (count: number) => string;
     title: string;
     subtitle: string;
     closeSidebarAria: string;
