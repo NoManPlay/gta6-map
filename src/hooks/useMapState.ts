@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数及 ../i18n 的浏览器/URL 语言检测与消息词库
  * [OUTPUT]: 导出 useMapState Hook、importUserStateJson、INITIAL_VIEWPORT、STORAGE_KEY 及 MapViewport、ImportResult 等状态接口
- * [POS]: 全图状态中枢，负责异步加载 4,306 条真实地标、9 大实机核心分类默认筛选、社区建筑档案开关、分离式 URL/手动/浏览器自动双语 locale 响应（不冻结自动检测结果）、localStorage v3 存档（兼容 v2 迁移）、JSON 导入导出与 URL Hash 双向同步
+ * [POS]: 全图状态中枢，负责异步加载社区地标、9 大实机核心分类默认筛选、社区建筑档案开关、分离式 URL/手动/浏览器自动双语 locale 响应（不冻结自动检测结果）、localStorage v3 存档（兼容 v2 迁移）、先校验文件再替换探索进度、JSON 导出与 URL Hash 双向同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -198,11 +198,20 @@ export function importUserStateJson(
       return { ok: false, message: msg.importInvalidFormat, locale };
     }
     const obj = parsed as Record<string, unknown>;
-    const valid =
-      sanitizePersistedState(parsed) ??
-      (Array.isArray(obj.collectedIds) || Array.isArray(obj.customPins)
-        ? sanitizePersistedState({ ...obj, version: 3 })
-        : null);
+    // File imports replace existing progress, so distinguish an explicit empty
+    // backup from a malformed one. Keep migration of browser storage permissive.
+    const { collectedIds, customPins } = obj;
+    if (
+      (!Array.isArray(collectedIds) && !Array.isArray(customPins)) ||
+      (collectedIds !== undefined &&
+        (!Array.isArray(collectedIds) ||
+          collectedIds.some((id) => typeof id !== 'string' || !id.trim()))) ||
+      (customPins !== undefined &&
+        (!Array.isArray(customPins) || customPins.some((pin) => !sanitizeCustomPin(pin))))
+    ) {
+      return { ok: false, message: msg.importInvalidFormat, locale };
+    }
+    const valid = sanitizePersistedState({ ...obj, version: 3 });
     if (!valid) {
       return { ok: false, message: msg.importInvalidFormat, locale };
     }
