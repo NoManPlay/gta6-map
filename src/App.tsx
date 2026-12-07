@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、./i18n、./hooks/useMapState 与 ./components/ 下的 MapCanvas、Sidebar、MapControlsBar、PoiDetailDrawer、TelemetryFooter
  * [OUTPUT]: 导出 App 根组件，包裹 I18nProvider、同步页面标题与 html lang，并装配全屏列奥尼达实景互动地图工作台与全局快捷键（/ 搜索、Esc 退出、G 网格）
- * [POS]: 前端应用总装配层，连接双语 i18n 上下文、v3 状态中枢与 5 大 HUD/画布组件
+ * [POS]: 前端应用总装配层，连接双语 i18n、地标加载状态、v3 状态中枢与 5 大 HUD/画布组件
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -200,6 +200,7 @@ export function App() {
           open={state.sidebarOpen}
           onToggleOpen={state.setSidebarOpen}
           dataset={state.dataset}
+          datasetLoadFailed={Boolean(state.error) && !state.loading}
           viewport={state.viewport}
           baseFilteredLandmarks={state.baseFilteredLandmarks}
           filteredLandmarks={state.filteredLandmarks}
