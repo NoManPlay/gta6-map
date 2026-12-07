@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、./i18n、./hooks/useMapState 与 ./components/ 下的 MapCanvas、Sidebar、MapControlsBar、PoiDetailDrawer、TelemetryFooter
- * [OUTPUT]: 导出 App 根组件，包裹 I18nProvider、同步页面标题与 html lang，并装配全屏列奥尼达实景互动地图工作台与全局快捷键（/ 搜索、Esc 退出、G 网格）
+ * [OUTPUT]: 导出 App 根组件，包裹 I18nProvider、同步页面标题与 html lang，并装配全屏列奥尼达实景互动地图工作台与全局快捷键（/ 搜索、Esc 关闭窄屏面板或退出工具、G 网格）
  * [POS]: 前端应用总装配层，连接双语 i18n、地标加载状态、v3 状态中枢与 5 大 HUD/画布组件
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import {
   MapCanvas,
@@ -20,13 +20,28 @@ import { useMapState } from './hooks/useMapState';
 import { getMessages, I18nProvider } from './i18n';
 import type { GameCoord, RealLandmark } from './types/map';
 
+const MOBILE_VIEWPORT = '(max-width: 1023.98px)';
+
+function subscribeToViewport(callback: () => void) {
+  const query = window.matchMedia(MOBILE_VIEWPORT);
+  query.addEventListener('change', callback);
+  return () => query.removeEventListener('change', callback);
+}
+
+function isMobileViewport() {
+  return window.matchMedia(MOBILE_VIEWPORT).matches;
+}
+
 export function App() {
   const state = useMapState();
   const { locale, setLocale } = state;
   const msg = getMessages(locale);
+  const isMobile = useSyncExternalStore(subscribeToViewport, isMobileViewport, () => false);
+  const mobileSidebarOpen = isMobile && state.sidebarOpen;
 
   const mapRef = useRef<MapCanvasHandle | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const sidebarReturnFocusRef = useRef<HTMLElement | null>(null);
   const [focusSearchNonce, setFocusSearchNonce] = useState(0);
   /* 仅当首屏 URL Hash 显式携带 poi 参数时才允许加载完成后自动飞往该地标 */
   const hashPoiFocusedRef = useRef<boolean>(state.selectedPoiId === null);
@@ -77,6 +92,7 @@ export function App() {
   /* 全局快捷键：/ 聚焦搜索框，Esc 关闭抽屉/退出工具，G 切换真实米制网格 */
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       const target = event.target as HTMLElement | null;
       const isEditable =
         target !== null &&
@@ -85,6 +101,11 @@ export function App() {
           target.isContentEditable);
 
       if (event.key === 'Escape') {
+        if (mobileSidebarOpen) {
+          event.preventDefault();
+          state.setSidebarOpen(false);
+          return;
+        }
         if (state.toolMode !== 'browse') {
           state.resetToolMode();
           return;
@@ -100,12 +121,13 @@ export function App() {
 
       if (event.key === '/') {
         event.preventDefault();
+        if (isMobile && !state.sidebarOpen) sidebarReturnFocusRef.current = target;
         state.setSidebarOpen(true);
         setFocusSearchNonce((prev) => prev + 1);
         return;
       }
 
-      if (event.key === 'g' || event.key === 'G') {
+      if (!mobileSidebarOpen && (event.key === 'g' || event.key === 'G')) {
         event.preventDefault();
         state.toggleMetricGrid();
       }
@@ -115,34 +137,36 @@ export function App() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [state]);
+  }, [state, isMobile, mobileSidebarOpen]);
 
   return (
     <I18nProvider locale={locale} onChangeLocale={setLocale}>
       <main className="relative h-[100dvh] w-[100vw] overflow-hidden select-none">
-        {/* 全屏 Leaflet 实景瓦片画布 */}
-        <MapCanvas
-          ref={mapRef}
-          dataset={state.dataset}
-          filteredLandmarks={state.filteredLandmarks}
-          initialViewport={state.initialViewport}
-          viewMode={state.viewMode}
-          customTileUrl={state.customTileUrl}
-          overlays={state.overlays}
-          selectedPoiId={state.selectedPoiId}
-          collectedIds={state.collectedIds}
-          customPins={state.customPins}
-          toolMode={state.toolMode}
-          measurePoints={state.measurePoints}
-          onViewportChange={state.setViewport}
-          onCursorMove={setCursorTelemetry}
-          onSelectPoi={state.setSelectedPoiId}
-          onAddMeasurePoint={state.addMeasurePoint}
-          onUndoMeasurePoint={state.undoMeasurePoint}
-          onClearMeasurePoints={state.clearMeasurePoints}
-          onExitToolMode={state.resetToolMode}
-          onSaveCustomPin={state.addCustomPin}
-        />
+        <div className="contents" inert={mobileSidebarOpen}>
+          {/* 全屏 Leaflet 实景瓦片画布 */}
+          <MapCanvas
+            ref={mapRef}
+            dataset={state.dataset}
+            filteredLandmarks={state.filteredLandmarks}
+            initialViewport={state.initialViewport}
+            viewMode={state.viewMode}
+            customTileUrl={state.customTileUrl}
+            overlays={state.overlays}
+            selectedPoiId={state.selectedPoiId}
+            collectedIds={state.collectedIds}
+            customPins={state.customPins}
+            toolMode={state.toolMode}
+            measurePoints={state.measurePoints}
+            onViewportChange={state.setViewport}
+            onCursorMove={setCursorTelemetry}
+            onSelectPoi={state.setSelectedPoiId}
+            onAddMeasurePoint={state.addMeasurePoint}
+            onUndoMeasurePoint={state.undoMeasurePoint}
+            onClearMeasurePoints={state.clearMeasurePoints}
+            onExitToolMode={state.resetToolMode}
+            onSaveCustomPin={state.addCustomPin}
+          />
+        </div>
 
         {/* 数据加载提示与错误重试浮层 */}
         {state.loading && (
@@ -198,6 +222,8 @@ export function App() {
         {/* 左侧 GTA VI 地图图例 / 区域下钻 / 路标档案栏 */}
         <Sidebar
           open={state.sidebarOpen}
+          mobileModal={mobileSidebarOpen}
+          returnFocusRef={sidebarReturnFocusRef}
           onToggleOpen={state.setSidebarOpen}
           dataset={state.dataset}
           datasetLoadFailed={Boolean(state.error) && !state.loading}
@@ -230,40 +256,43 @@ export function App() {
           onImportJson={state.importProgressJson}
         />
 
-        {/* 右上角单行视图模式切换与图层控制栏 */}
-        <MapControlsBar
-          viewMode={state.viewMode}
-          onViewModeChange={state.setViewMode}
-          customTileUrl={state.customTileUrl}
-          onCustomTileUrlChange={state.setCustomTileUrl}
-          overlays={state.overlays}
-          onOverlayChange={state.updateOverlay}
-          toolMode={state.toolMode}
-          onToolModeChange={state.setToolMode}
-        />
+        <div className="contents" inert={mobileSidebarOpen}>
+          {/* 右上角单行视图模式切换与图层控制栏 */}
+          <MapControlsBar
+            viewMode={state.viewMode}
+            onViewModeChange={state.setViewMode}
+            customTileUrl={state.customTileUrl}
+            onCustomTileUrlChange={state.setCustomTileUrl}
+            overlays={state.overlays}
+            onOverlayChange={state.updateOverlay}
+            toolMode={state.toolMode}
+            onToolModeChange={state.setToolMode}
+          />
 
-        {/* 右侧 / 底部地点情报抽屉 */}
-        <PoiDetailDrawer
-          landmark={state.selectedLandmark}
-          allLandmarks={state.dataset?.landmarks ?? []}
-          isCollected={
-            state.selectedLandmark ? state.collectedIds.has(state.selectedLandmark.id) : false
-          }
-          onClose={() => state.setSelectedPoiId(null)}
-          onToggleCollected={state.toggleCollected}
-          onFlyToCoord={handleFlyToCoord}
-          onSelectLandmark={handleSelectLandmark}
-          onBuildShareUrl={state.buildShareUrl}
-        />
+          {/* 右侧 / 底部地点情报抽屉 */}
+          <PoiDetailDrawer
+            landmark={state.selectedLandmark}
+            allLandmarks={state.dataset?.landmarks ?? []}
+            isCollected={
+              state.selectedLandmark ? state.collectedIds.has(state.selectedLandmark.id) : false
+            }
+            onClose={() => state.setSelectedPoiId(null)}
+            onToggleCollected={state.toggleCollected}
+            onFlyToCoord={handleFlyToCoord}
+            onSelectLandmark={handleSelectLandmark}
+            onBuildShareUrl={state.buildShareUrl}
+          />
 
-        {/* 底部实时坐标、区域与比例尺遥测栏 */}
-        <TelemetryFooter
-          cursor={cursorTelemetry}
-          zoom={state.viewport.z}
-          onZoomIn={() => mapRef.current?.zoomIn()}
-          onZoomOut={() => mapRef.current?.zoomOut()}
-          onResetView={() => mapRef.current?.resetView()}
-        />
+          {/* 底部实时坐标、区域与比例尺遥测栏 */}
+          <TelemetryFooter
+            cursor={cursorTelemetry}
+            zoom={state.viewport.z}
+            onZoomIn={() => mapRef.current?.zoomIn()}
+            onZoomOut={() => mapRef.current?.zoomOut()}
+            onResetView={() => mapRef.current?.resetView()}
+          />
+        </div>
+
       </main>
     </I18nProvider>
   );
