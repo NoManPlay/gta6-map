@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n、./gtaBlipIcons、./SidebarTabs 与 ../hooks/useMapState 的类型契约
  * [OUTPUT]: 导出 Sidebar 组件，提供双语 GTA VI 暂停菜单风格的 344px 地图图例工作台（含按当前视口近距展开 5 处地点，并组合 AreasTabPanel 与 PinsTabPanel）
- * [POS]: 左侧悬浮图例与导航面板，连接 9 大实机分类、社区建筑档案开关、搜索加载状态与 MapCanvas 视口飞行
+ * [POS]: 左侧悬浮图例与导航面板，连接 9 大实机分类、社区建筑档案开关、搜索加载状态、窄屏键盘焦点管理与 MapCanvas 视口飞行
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -40,6 +40,8 @@ type SidebarTab = 'legend' | 'areas' | 'pins';
 
 interface SidebarProps {
   open: boolean;
+  mobileModal: boolean;
+  returnFocusRef: RefObject<HTMLElement | null>;
   onToggleOpen: (next: boolean) => void;
   dataset: LandmarksDataset | null;
   datasetLoadFailed: boolean;
@@ -118,6 +120,8 @@ function ToggleSwitch({
 
 export function Sidebar({
   open,
+  mobileModal,
+  returnFocusRef,
   onToggleOpen,
   dataset,
   datasetLoadFailed,
@@ -155,16 +159,53 @@ export function Sidebar({
   const [expandedAreaIds, setExpandedAreaIds] = useState<Set<string>>(() => new Set());
   const [importFeedback, setImportFeedback] = useState<ImportResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasMobileModal = useRef(false);
 
+  useLayoutEffect(() => {
+    if (mobileModal && !wasMobileModal.current) {
+      // Focus a control without automatically bringing up the touch keyboard.
+      closeButtonRef.current?.focus({ preventScroll: true });
+    } else if (!open && wasMobileModal.current) {
+      const previous = returnFocusRef.current;
+      if (previous?.isConnected && previous.tabIndex >= 0) previous.focus({ preventScroll: true });
+      if (document.activeElement !== previous || !previous) openerRef.current?.focus({ preventScroll: true });
+      returnFocusRef.current = null;
+    } else if (open && !mobileModal) {
+      returnFocusRef.current = null;
+    }
+    wasMobileModal.current = mobileModal;
+  }, [mobileModal, open, returnFocusRef]);
+
+  const keepTabInPanel = (event: KeyboardEvent<HTMLElement>) => {
+    // In the error state the separate Retry button must remain reachable.
+    if (!mobileModal || datasetLoadFailed || event.key !== 'Tab' || event.defaultPrevented) return;
+    const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'button, a[href], input, select, textarea, [tabindex]',
+    )).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') &&
+      !el.closest('[inert]') && el.getClientRects().length > 0 &&
+      window.getComputedStyle(el).visibility === 'visible');
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+
+  const lastFocusSearchNonce = useRef(0);
   useEffect(() => {
-    if (focusSearchNonce <= 0) return;
+    if (!open || focusSearchNonce <= lastFocusSearchNonce.current) return;
+    lastFocusSearchNonce.current = focusSearchNonce;
     setActiveTab('legend');
     const timer = window.setTimeout(() => {
       searchInputRef.current?.focus();
       searchInputRef.current?.select();
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [focusSearchNonce, searchInputRef]);
+  }, [focusSearchNonce, open, searchInputRef]);
 
   const toggleAreaExpand = (areaId: string) => {
     setExpandedAreaIds((prev) => {
@@ -214,6 +255,7 @@ export function Sidebar({
       {!open && (
         <button
           type="button"
+          ref={openerRef}
           onClick={() => onToggleOpen(true)}
           className="hud-panel hud-transition fixed left-3 top-3 z-[520] flex h-10 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold text-[var(--text-primary)] hover:border-white/30"
           aria-label={t.brand.openSidebarAria}
@@ -239,7 +281,10 @@ export function Sidebar({
             ? 'translate-x-0 opacity-100'
             : 'pointer-events-none -translate-x-[380px] opacity-0'
         }`}
+        role={mobileModal && !datasetLoadFailed ? 'dialog' : undefined}
+        aria-modal={mobileModal && !datasetLoadFailed ? true : undefined}
         aria-label={t.brand.title}
+        onKeyDown={keepTabInPanel}
         inert={!open}
       >
         <div className="gta-accent-bar shrink-0" aria-hidden="true" />
@@ -268,6 +313,7 @@ export function Sidebar({
           </div>
           <button
             type="button"
+            ref={closeButtonRef}
             onClick={() => onToggleOpen(false)}
             className="hud-transition flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
             aria-label={t.brand.closeSidebarAria}
