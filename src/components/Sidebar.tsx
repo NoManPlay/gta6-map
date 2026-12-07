@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n、./gtaBlipIcons、./SidebarTabs 与 ../hooks/useMapState 的类型契约
  * [OUTPUT]: 导出 Sidebar 组件，提供双语 GTA VI 暂停菜单风格的 344px 地图图例工作台（含按当前视口近距展开 5 处地点，并组合 AreasTabPanel 与 PinsTabPanel）
- * [POS]: 左侧悬浮图例与导航面板，连接 9 大实机分类、社区建筑档案开关与 MapCanvas 视口飞行
+ * [POS]: 左侧悬浮图例与导航面板，连接 9 大实机分类、社区建筑档案开关、搜索加载状态与 MapCanvas 视口飞行
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -42,6 +42,7 @@ interface SidebarProps {
   open: boolean;
   onToggleOpen: (next: boolean) => void;
   dataset: LandmarksDataset | null;
+  datasetLoadFailed: boolean;
   viewport: MapViewport;
   baseFilteredLandmarks: RealLandmark[];
   filteredLandmarks: RealLandmark[];
@@ -119,6 +120,7 @@ export function Sidebar({
   open,
   onToggleOpen,
   dataset,
+  datasetLoadFailed,
   viewport,
   baseFilteredLandmarks,
   filteredLandmarks,
@@ -336,7 +338,13 @@ export function Sidebar({
                   )}
                 </div>
 
-                {searchQuery.trim() && (
+                {searchQuery.trim() && !dataset && (
+                  <p role="status" className="mt-2.5 border-t border-white/10 py-2 text-[13px] text-[var(--text-muted)]">
+                    {datasetLoadFailed ? t.app.errorHeading : t.app.loadingTitle}
+                  </p>
+                )}
+
+                {searchQuery.trim() && dataset && (
                   <div className="mt-2.5 border-t border-white/10 pt-2">
                     <div className="mb-1 flex items-center justify-between text-[13px] text-[var(--text-muted)]">
                       <span>{t.sidebar.searchHitsLabel}</span>
