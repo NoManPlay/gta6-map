@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ../types/map 的全站类型、../utils/coords 的 Hash 编解码与边界常量、../data/categories 的 9+1 实机分类、../data/landmarksLoader 的异步加载与检索函数及 ../i18n 的浏览器/URL 语言检测与消息词库
  * [OUTPUT]: 导出 useMapState Hook、importUserStateJson、INITIAL_VIEWPORT、STORAGE_KEY 及 MapViewport、ImportResult 等状态接口
- * [POS]: 全图状态中枢，负责异步加载社区地标、9 大实机核心分类默认筛选、社区建筑档案开关、分离式 URL/手动/浏览器自动双语 locale 响应（不冻结自动检测结果）、localStorage v3 存档（兼容 v2 迁移）、先校验文件再替换探索进度、JSON 导出与 URL Hash 双向同步
+ * [POS]: 全图状态中枢，负责异步加载社区地标、9 大实机核心分类默认筛选、社区建筑档案开关、分离式 URL/手动/浏览器自动双语 locale 响应（不冻结自动检测结果）、按操作更新并跨标签页同步的 localStorage v3 存档（兼容 v2 迁移）、先校验文件再替换探索进度、JSON 导出与 URL Hash 双向同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -233,8 +233,8 @@ export function importUserStateJson(
   }
 }
 
-function readStoredState(): PersistedUserState {
-  const fallback: PersistedUserState = {
+function emptyStoredState(): PersistedUserState {
+  return {
     version: 3,
     collectedIds: [],
     customPins: [],
@@ -242,44 +242,98 @@ function readStoredState(): PersistedUserState {
     customTileUrl: '',
     overlays: { ...DEFAULT_OVERLAYS },
   };
-  try {
-    const rawV3 = window.localStorage.getItem(STORAGE_KEY);
-    if (rawV3) {
-      const parsed: unknown = JSON.parse(rawV3);
-      const valid = sanitizePersistedState(parsed);
-      if (valid) return valid;
-    }
+}
 
-    // 兼容迁移旧键 gta6-leonida-real-v2 中的已探索记录与自定义路标
-    const rawV2 = window.localStorage.getItem(LEGACY_STORAGE_KEY_V2);
-    if (rawV2) {
-      const parsedV2: unknown = JSON.parse(rawV2);
-      const migrated = sanitizePersistedState(parsedV2);
-      if (migrated) {
-        return {
-          ...fallback,
-          collectedIds: migrated.collectedIds,
-          customPins: migrated.customPins,
-          viewMode: migrated.viewMode,
-          customTileUrl: migrated.customTileUrl,
-          overlays: migrated.overlays,
-          ...(migrated.locale ? { locale: migrated.locale } : {}),
-        };
+/** null means storage is inaccessible, not that the user cleared progress. */
+export function readStoredState(
+  storage: Pick<Storage, 'getItem'>,
+): PersistedUserState | null {
+  try {
+    for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY_V2]) {
+      const raw = storage.getItem(key);
+      if (!raw) continue;
+      try {
+        const state = sanitizePersistedState(JSON.parse(raw));
+        if (state) return state;
+      } catch {
+        // A damaged current record must not hide an intact legacy backup.
       }
     }
-
-    return fallback;
+    return emptyStoredState();
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-function writeStoredState(state: PersistedUserState): void {
+function getLocalStorage(): Storage | null {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return typeof window === 'undefined' ? null : window.localStorage;
   } catch {
-    // 忽略隐私模式或配额不足异常，确保交互流程不中断
+    return null;
   }
+}
+
+type StateEdit = (latest: PersistedUserState) => PersistedUserState;
+
+function useStoredProgress() {
+  const [state, setState] = useState(() => {
+    const storage = getLocalStorage();
+    return (storage && readStoredState(storage)) ?? emptyStoredState();
+  });
+  const lastStored = useRef(state);
+  const pending = useRef<StateEdit[]>([]);
+
+  const getLatest = useCallback(() => {
+    const storage = getLocalStorage();
+    const read = storage && readStoredState(storage);
+    if (read) lastStored.current = read;
+    return {
+      storage: read ? storage : null,
+      state: pending.current.reduce((current, edit) => edit(current), lastStored.current),
+    };
+  }, []);
+
+  const editState = useCallback(
+    (edit: StateEdit, requireSaved = false): boolean => {
+      const { storage, state: latest } = getLatest();
+      const next = edit(latest);
+      if (storage) {
+        try {
+          storage.setItem(STORAGE_KEY, JSON.stringify(next));
+          lastStored.current = next;
+          pending.current = [];
+          setState(next);
+          return true;
+        } catch {
+          // Keep the map usable when storage is full or disabled.
+        }
+      }
+      // A failed import leaves the existing session intact and reports failure.
+      if (!requireSaved) {
+        pending.current.push(edit);
+        setState(next);
+      }
+      return false;
+    },
+    [getLatest],
+  );
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (
+        event.storageArea === getLocalStorage() &&
+        (event.key === STORAGE_KEY || event.key === LEGACY_STORAGE_KEY_V2 || event.key === null)
+      ) {
+        // Read current storage, not the possibly superseded event.newValue.
+        setState(getLatest().state);
+      }
+    };
+    window.addEventListener('storage', sync);
+    setState(getLatest().state);
+    return () => window.removeEventListener('storage', sync);
+  }, [getLatest]);
+
+  return { state, editState, getLatest };
 }
 
 function getInitialSidebarOpen(): boolean {
@@ -293,19 +347,7 @@ export function useMapState() {
     return decodeMapHash(window.location.hash);
   }, []);
 
-  const initialPersisted = useMemo(() => {
-    if (typeof window === 'undefined') {
-      return {
-        version: 3 as const,
-        collectedIds: [],
-        customPins: [],
-        viewMode: 'day' as TileViewMode,
-        customTileUrl: '',
-        overlays: { ...DEFAULT_OVERLAYS },
-      };
-    }
-    return readStoredState();
-  }, []);
+  const { state: persisted, editState, getLatest } = useStoredProgress();
 
   const initialViewport = useMemo<MapViewport>(() => {
     return {
@@ -323,15 +365,15 @@ export function useMapState() {
   const [urlLocale, setUrlLocale] = useState<Locale | undefined>(() =>
     typeof window === 'undefined' ? undefined : parseUrlLocale(window.location.search, window.location.hash),
   );
-  const [manualLocale, setManualLocale] = useState<Locale | null>(() => initialPersisted.locale ?? null);
+  const manualLocale = persisted.locale ?? null;
   const [browserLocale, setBrowserLocale] = useState<Locale>(() => detectBrowserLocale());
   const locale: Locale = urlLocale ?? manualLocale ?? browserLocale;
   const localeRef = useRef<Locale>(locale);
   localeRef.current = locale;
   const handleSetLocale = useCallback((next: Locale) => {
     setUrlLocale(undefined);
-    setManualLocale(next);
-  }, []);
+    editState((latest) => ({ ...latest, locale: next }));
+  }, [editState]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -340,11 +382,16 @@ export function useMapState() {
     return () => window.removeEventListener('languagechange', onLanguageChange);
   }, []);
 
-  const [viewMode, setViewMode] = useState<TileViewMode>(
-    initialHash.mode ?? initialPersisted.viewMode,
-  );
-  const [customTileUrl, setCustomTileUrl] = useState<string>(initialPersisted.customTileUrl);
-  const [overlays, setOverlays] = useState<OverlayOptions>(initialPersisted.overlays);
+  const [linkedMode, setLinkedMode] = useState<TileViewMode | undefined>(initialHash.mode);
+  const viewMode = linkedMode ?? persisted.viewMode;
+  const { customTileUrl, overlays, customPins } = persisted;
+  const setViewMode = useCallback((next: TileViewMode) => {
+    setLinkedMode(undefined);
+    editState((latest) => ({ ...latest, viewMode: next }));
+  }, [editState]);
+  const setCustomTileUrl = useCallback((next: string) => {
+    editState((latest) => ({ ...latest, customTileUrl: next }));
+  }, [editState]);
 
   // 默认仅勾选 GTA VI 实机 9 大核心分类，world_buildings 默认关闭
   const [activeCategories, setActiveCategories] = useState<Set<LandmarkCategory>>(
@@ -355,10 +402,7 @@ export function useMapState() {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(initialHash.poi ?? null);
-  const [collectedIds, setCollectedIds] = useState<Set<string>>(
-    () => new Set(initialPersisted.collectedIds),
-  );
-  const [customPins, setCustomPins] = useState<CustomPin[]>(initialPersisted.customPins);
+  const collectedIds = useMemo(() => new Set(persisted.collectedIds), [persisted.collectedIds]);
 
   const [toolMode, setToolMode] = useState<ToolMode>('browse');
   const [measurePoints, setMeasurePoints] = useState<GameCoord[]>([]);
@@ -399,22 +443,6 @@ export function useMapState() {
   const retryLoad = useCallback(() => {
     setReloadToken((n) => n + 1);
   }, []);
-
-  /* -------------------------------------------------------------------------- */
-  /* 持久化到 localStorage (version: 3)                                         */
-  /* -------------------------------------------------------------------------- */
-  useEffect(() => {
-    const payload: PersistedUserState = {
-      version: 3,
-      collectedIds: Array.from(collectedIds),
-      customPins,
-      viewMode,
-      customTileUrl,
-      overlays,
-      ...(manualLocale ? { locale: manualLocale } : {}),
-    };
-    writeStoredState(payload);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, manualLocale]);
 
   /* -------------------------------------------------------------------------- */
   /* 防抖同步视口、模式、显式语言与选中地标到 URL Hash                            */
@@ -585,27 +613,25 @@ export function useMapState() {
   }, []);
 
   const toggleCollected = useCallback((landmarkId: string) => {
-    setCollectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(landmarkId)) {
-        next.delete(landmarkId);
-      } else {
-        next.add(landmarkId);
-      }
-      return next;
-    });
-  }, []);
+    const collect = !collectedIds.has(landmarkId);
+    editState((latest) => ({
+      ...latest,
+      collectedIds: collect
+        ? [landmarkId, ...latest.collectedIds.filter((id) => id !== landmarkId)].slice(0, 10000)
+        : latest.collectedIds.filter((id) => id !== landmarkId),
+    }));
+  }, [collectedIds, editState]);
 
   const updateOverlay = useCallback(
     <K extends keyof OverlayOptions>(key: K, value: OverlayOptions[K]) => {
-      setOverlays((prev) => ({ ...prev, [key]: value }));
+      editState((latest) => ({ ...latest, overlays: { ...latest.overlays, [key]: value } }));
     },
-    [],
+    [editState],
   );
 
   const toggleMetricGrid = useCallback(() => {
-    setOverlays((prev) => ({ ...prev, showMetricGrid: !prev.showMetricGrid }));
-  }, []);
+    updateOverlay('showMetricGrid', !overlays.showMetricGrid);
+  }, [overlays.showMetricGrid, updateOverlay]);
 
   const addCustomPin = useCallback(
     (input: { title: string; note: string; color: string; coords: GameCoord }): CustomPin => {
@@ -621,15 +647,15 @@ export function useMapState() {
         coords: { gx, gy },
         createdAt: Date.now(),
       };
-      setCustomPins((prev) => [pin, ...prev]);
+      editState((latest) => ({ ...latest, customPins: [pin, ...latest.customPins].slice(0, 500) }));
       return pin;
     },
-    [locale],
+    [locale, editState],
   );
 
   const removeCustomPin = useCallback((pinId: string) => {
-    setCustomPins((prev) => prev.filter((item) => item.id !== pinId));
-  }, []);
+    editState((latest) => ({ ...latest, customPins: latest.customPins.filter((pin) => pin.id !== pinId) }));
+  }, [editState]);
 
   const addMeasurePoint = useCallback((coord: GameCoord) => {
     setMeasurePoints((prev) => [...prev, { gx: Math.round(coord.gx), gy: Math.round(coord.gy) }]);
@@ -662,15 +688,7 @@ export function useMapState() {
   /* JSON 导入 / 导出与分享链接生成                                               */
   /* -------------------------------------------------------------------------- */
   const exportProgressJson = useCallback(() => {
-    const payload: PersistedUserState = {
-      version: 3,
-      collectedIds: Array.from(collectedIds),
-      customPins,
-      viewMode,
-      customTileUrl,
-      overlays,
-      ...(manualLocale ? { locale: manualLocale } : {}),
-    };
+    const { state: payload } = getLatest();
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
@@ -682,7 +700,7 @@ export function useMapState() {
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
-  }, [collectedIds, customPins, viewMode, customTileUrl, overlays, manualLocale]);
+  }, [getLatest]);
 
   const importProgressJson = useCallback(
     (jsonText: string): ImportResult => {
@@ -691,22 +709,22 @@ export function useMapState() {
         return { ok: false, message: parsed.message, locale: parsed.locale };
       }
       const valid = parsed.state;
-      setCollectedIds(new Set(valid.collectedIds));
-      setCustomPins(valid.customPins);
-      setViewMode(valid.viewMode);
-      setCustomTileUrl(valid.customTileUrl);
-      setOverlays(valid.overlays);
-      if (valid.locale) {
-        setUrlLocale(undefined);
-        setManualLocale(valid.locale);
+      const saved = editState(
+        (latest) => ({ ...valid, locale: valid.locale ?? latest.locale }),
+        true,
+      );
+      if (!saved) {
+        return { ok: false, message: getMessages(locale).state.importSaveError, locale };
       }
+      setLinkedMode(undefined);
+      if (valid.locale) setUrlLocale(undefined);
       return {
         ok: true,
         message: parsed.message,
         locale: parsed.locale,
       };
     },
-    [locale],
+    [locale, editState],
   );
 
   const buildShareUrl = useCallback(

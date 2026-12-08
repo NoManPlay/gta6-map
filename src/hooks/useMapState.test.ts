@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importUserStateJson } from './useMapState';
+import { importUserStateJson, readStoredState, STORAGE_KEY } from './useMapState';
 
 const pin = {
   id: 'pin-test',
@@ -50,5 +50,32 @@ describe('progress file import', () => {
     expect(importUserStateJson(JSON.stringify({ customPins: [pin] }))).toMatchObject({
       ok: true, state: { version: 3, collectedIds: [], customPins: [pin] },
     });
+  });
+});
+
+describe('browser progress recovery', () => {
+  const legacyKey = 'gta6-leonida-real-v2';
+  const legacy = JSON.stringify({ version: 2, collectedIds: ['L104'], customPins: [pin] });
+  const storageWith = (entries: Record<string, string>) => ({
+    getItem: (key: string) => entries[key] ?? null,
+  });
+
+  it.each([undefined, '{'])('recovers legacy progress when v3 is missing or broken: %s', (current) => {
+    const entries: Record<string, string> = current === undefined ? {} : { [STORAGE_KEY]: current };
+    expect(readStoredState(storageWith({ ...entries, [legacyKey]: legacy }))).toMatchObject({
+      version: 3, collectedIds: ['L104'], customPins: [pin],
+    });
+  });
+
+  it('does not resurrect legacy items after a valid empty save', () => {
+    const current = JSON.stringify({ version: 3, collectedIds: [], customPins: [] });
+    expect(readStoredState(storageWith({ [STORAGE_KEY]: current, [legacyKey]: legacy }))).toMatchObject({
+      version: 3, collectedIds: [], customPins: [],
+    });
+  });
+
+  it('distinguishes unavailable storage from empty storage', () => {
+    expect(readStoredState({ getItem: () => { throw new Error('Storage denied'); } })).toBeNull();
+    expect(readStoredState(storageWith({}))).toMatchObject({ collectedIds: [], customPins: [] });
   });
 });

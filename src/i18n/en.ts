@@ -185,6 +185,7 @@ export const EN_MESSAGES: Messages = {
   state: {
     importInvalidFormat: 'Invalid JSON: expected collectedIds or customPins arrays.',
     importSuccess: (collected, pins) => `Imported ${collected} collected spots and ${pins} custom pins.`,
+    importSaveError: 'Could not save the backup to this browser. Current progress was not replaced. Keep the backup and check that browser storage is available.',
     importReadError: (msg) => `Could not parse JSON file: ${msg}`,
     importBadJson: 'File is not valid JSON',
   },

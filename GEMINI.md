@@ -10,7 +10,7 @@ src/i18n/ - 简体中文 / English 双语词库、I18nProvider/useI18n 上下文
 src/utils/ - 官方 [-16384,+16384] 游戏坐标与 Leaflet CRS.Simple 投影、Z0-Z6 边界、测距与含 lang 参数的 Hash 编解码纯函数
 src/data/ - 中文化词典、GTA VI 地图图例分类与 Blip 映射、地标加载器与校验测试
 src/tiles/ - 官方实机瓦片图层封装（无缩放抖动、零 404 边界裁剪）与支持双语 `updateLocale` 的米制/Z-Y-X 网格调试叠加层
-src/hooks/ - URL Hash 同步（含 `#lang=`）、双语 locale 状态、localStorage v3 进度存档与全图交互状态管理
+src/hooks/ - URL Hash 同步（含 `#lang=`）、双语 locale 状态、按操作保存并跨标签页同步的 localStorage v3 进度存档与全图交互状态管理
 src/components/ - 全屏无抖动地图画布、GTA VI 雷达图标与邻近叠堆、双语 HUD 图例侧栏（拆出 SidebarTabs）、中英切换顶栏与佛罗里达原型详情抽屉
 src/styles/ - 日落暗夜制图设计令牌与全局响应式样式
 scripts/ - 真实数据源拉取脚本、中文数据构建脚本与瓦片统计脚本

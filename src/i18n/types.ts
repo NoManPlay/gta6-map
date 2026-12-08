@@ -187,6 +187,7 @@ export interface Messages {
   state: {
     importInvalidFormat: string;
     importSuccess: (collected: number, pins: number) => string;
+    importSaveError: string;
     importReadError: (msg: string) => string;
     importBadJson: string;
   };
