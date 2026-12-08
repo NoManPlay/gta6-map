@@ -185,6 +185,7 @@ export const ZH_MESSAGES: Messages = {
   state: {
     importInvalidFormat: 'JSON 格式不匹配：需要包含 collectedIds 或 customPins 数组。',
     importSuccess: (collected, pins) => `导入成功：已恢复 ${collected} 个已探索地标与 ${pins} 个自定义路标。`,
+    importSaveError: '无法将备份保存到此浏览器，现有进度未被替换。请保留备份，并检查浏览器存储是否可用。',
     importReadError: (msg) => `无法解析该 JSON 文件：${msg}`,
     importBadJson: '文件不是有效的 JSON',
   },
