@@ -69,6 +69,7 @@ export interface CursorTelemetry {
 }
 
 export interface MapCanvasHandle {
+  applyLinkedViewport: (coord: GameCoord, zoom: number) => void;
   flyToCoord: (coord: GameCoord, zoom?: number) => void;
   zoomIn: () => void;
   zoomOut: () => void;
@@ -148,6 +149,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 ) {
   const { locale, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const applyingLinkedViewport = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
   const baseTileLayerRef = useRef<L.GridLayer | null>(null);
   const activeSourceKeyRef = useRef<string | null>(null);
@@ -408,6 +410,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
     /* 严禁同时绑定 zoomend：Leaflet 缩放结束后必发 moveend，单事件触发视口同步与增量标记协调 */
     const handleMoveEnd = () => {
+      if (applyingLinkedViewport.current) return;
       if (zoomRafId !== null) {
         window.cancelAnimationFrame(zoomRafId);
         zoomRafId = null;
@@ -662,6 +665,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   useImperativeHandle(
     ref,
     () => ({
+      applyLinkedViewport(coord: GameCoord, zoom: number) {
+        const map = mapRef.current;
+        if (!map) return;
+        const [lat, lng] = gameToLatLng(coord);
+        applyingLinkedViewport.current = true;
+        try {
+          map.stop();
+        } finally {
+          applyingLinkedViewport.current = false;
+        }
+        map.setView([lat, lng], zoom, { animate: false });
+      },
       flyToCoord(coord: GameCoord, zoom = 5) {
         const map = mapRef.current;
         if (!map) return;

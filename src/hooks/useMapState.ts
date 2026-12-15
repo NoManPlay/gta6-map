@@ -372,6 +372,7 @@ export function useMapState() {
   localeRef.current = locale;
   const handleSetLocale = useCallback((next: Locale) => {
     setUrlLocale(undefined);
+    setFragmentLocale(next);
     editState((latest) => ({ ...latest, locale: next }));
   }, [editState]);
 
@@ -401,7 +402,16 @@ export function useMapState() {
   const [hideCollected, setHideCollected] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const [selectedPoiId, setSelectedPoiId] = useState<string | null>(initialHash.poi ?? null);
+  const [selectedPoiId, setSelection] = useState<string | null>(initialHash.poi ?? null);
+  const [navigation, setNavigation] = useState(() => ({
+    viewport: initialViewport, poi: initialHash.poi ?? null,
+    poiZoom: initialHash.z ?? Math.max(initialViewport.z, 5),
+  }));
+  const pendingLinkPoi = useRef<string | null>(initialHash.poi ?? null);
+  const setSelectedPoiId = useCallback((id: string | null) => {
+    pendingLinkPoi.current = null;
+    setSelection(id);
+  }, []);
   const collectedIds = useMemo(() => new Set(persisted.collectedIds), [persisted.collectedIds]);
 
   const [toolMode, setToolMode] = useState<ToolMode>('browse');
@@ -410,6 +420,37 @@ export function useMapState() {
 
   const [viewport, setViewport] = useState<MapViewport>(initialViewport);
   const hashTimerRef = useRef<number | null>(null);
+  const urlRef = useRef(typeof window === 'undefined' ? '' : window.location.href);
+  const [fragmentLocale, setFragmentLocale] = useState(initialHash.lang);
+
+  useEffect(() => {
+    const applyLocation = () => {
+      if (urlRef.current === window.location.href) return;
+      urlRef.current = window.location.href;
+      if (hashTimerRef.current !== null) window.clearTimeout(hashTimerRef.current);
+      const { gx, gy, z, mode, poi, lang } = decodeMapHash(window.location.hash);
+      const target = { gx: gx ?? INITIAL_VIEWPORT.gx, gy: gy ?? INITIAL_VIEWPORT.gy, z: z ?? INITIAL_VIEWPORT.z };
+      pendingLinkPoi.current = poi ?? null;
+      setNavigation({ viewport: target, poi: poi ?? null, poiZoom: z ?? Math.max(target.z, 5) });
+      setViewport(target);
+      setSelection(poi ?? null);
+      setLinkedMode(mode);
+      setFragmentLocale(lang);
+      setUrlLocale(parseUrlLocale(window.location.search, window.location.hash));
+    };
+    window.addEventListener('popstate', applyLocation);
+    window.addEventListener('hashchange', applyLocation);
+    return () => {
+      window.removeEventListener('popstate', applyLocation);
+      window.removeEventListener('hashchange', applyLocation);
+    };
+  }, []);
+
+  const consumeLinkPoi = useCallback((id: string) => {
+    if (pendingLinkPoi.current !== id) return false;
+    pendingLinkPoi.current = null;
+    return true;
+  }, []);
 
   const showWorldBuildings = activeCategories.has('world_buildings');
 
@@ -452,18 +493,20 @@ export function useMapState() {
     if (hashTimerRef.current !== null) {
       window.clearTimeout(hashTimerRef.current);
     }
+    const sourceUrl = urlRef.current;
     hashTimerRef.current = window.setTimeout(() => {
-      const explicitLang = urlLocale ?? manualLocale ?? undefined;
+      if (window.location.href !== sourceUrl) return;
       const nextHash = encodeMapHash({
         z: Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, viewport.z)),
         gx: viewport.gx,
         gy: viewport.gy,
-        mode: viewMode,
+        mode: linkedMode,
         poi: selectedPoiId ?? undefined,
-        ...(explicitLang ? { lang: explicitLang } : {}),
+        lang: fragmentLocale,
       });
       if (nextHash && window.location.hash !== nextHash) {
-        window.history.replaceState(null, '', nextHash);
+        window.history.replaceState(window.history.state, '', nextHash);
+        urlRef.current = window.location.href;
       }
     }, 240);
 
@@ -472,7 +515,7 @@ export function useMapState() {
         window.clearTimeout(hashTimerRef.current);
       }
     };
-  }, [viewport, viewMode, selectedPoiId, manualLocale, urlLocale]);
+  }, [viewport, linkedMode, selectedPoiId, fragmentLocale, navigation]);
 
   /* -------------------------------------------------------------------------- */
   /* 索引与多维实时筛选                                                          */
@@ -763,6 +806,8 @@ export function useMapState() {
     locale,
     setLocale: handleSetLocale,
     initialViewport,
+    navigation,
+    consumeLinkPoi,
     viewport,
     setViewport,
     viewMode,
