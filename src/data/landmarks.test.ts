@@ -34,6 +34,18 @@ import {
 
 const dataset = rawDataset as unknown as LandmarksDataset;
 
+describe('GTADB tag compatibility', () => {
+  it.each([
+    ['marina', 'transportation'],
+    ['hospital', 'building'],
+    ['clothes', 'retail'],
+  ] as const)('recognizes both spellings of %s before %s', (tag, generic) => {
+    for (const spelling of [tag, `#${tag}`]) {
+      expect(resolveBlipInfo([generic, spelling], 'Example', true).blipType).toBe(tag);
+    }
+  });
+});
+
 describe('public/data/landmarks-cn.json 真实数据集完整性', () => {
   it('包含完整来源元信息与合理统计规模（无虚构坐标）', () => {
     expect(dataset.meta.source).toContain('gtadb.org');

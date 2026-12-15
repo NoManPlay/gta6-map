@@ -49,7 +49,7 @@
       "lodPriority": 1
     },
     {
-      "tags": ["#marina"],
+      "tags": ["#marina", "marina"],
       "category": "transport",
       "blipType": "marina",
       "lodPriority": 1
@@ -61,7 +61,7 @@
       "lodPriority": 1
     },
     {
-      "tags": ["#hospital"],
+      "tags": ["#hospital", "hospital"],
       "category": "emergency_gov",
       "blipType": "hospital",
       "lodPriority": 1
@@ -91,7 +91,7 @@
       "lodPriority": 2
     },
     {
-      "tags": ["#clothes", "#shoes", "#jewelry"],
+      "tags": ["#clothes", "clothes", "#shoes", "#jewelry"],
       "category": "shops_style",
       "blipType": "clothes",
       "lodPriority": 2
