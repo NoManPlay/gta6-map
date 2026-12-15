@@ -43,8 +43,6 @@ export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sidebarReturnFocusRef = useRef<HTMLElement | null>(null);
   const [focusSearchNonce, setFocusSearchNonce] = useState(0);
-  /* 仅当首屏 URL Hash 显式携带 poi 参数时才允许加载完成后自动飞往该地标 */
-  const hashPoiFocusedRef = useRef<boolean>(state.selectedPoiId === null);
 
   const [cursorTelemetry, setCursorTelemetry] = useState<CursorTelemetry>(() => ({
     coord: { gx: state.initialViewport.gx, gy: state.initialViewport.gy },
@@ -80,14 +78,19 @@ export function App() {
     [state],
   );
 
-  /* URL Hash 携带 ?poi=... 时，数据加载完成后若未定位则平滑飞往该地标 */
+  const { navigation, consumeLinkPoi, selectedLandmark, dataset } = state;
   useEffect(() => {
-    if (hashPoiFocusedRef.current || !state.dataset || !state.selectedLandmark) return;
-    hashPoiFocusedRef.current = true;
-    const target = state.selectedLandmark;
-    const targetZoom = Math.max(state.viewport.z, 5);
-    mapRef.current?.flyToCoord(target.coords, targetZoom);
-  }, [state.dataset, state.selectedLandmark, state.viewport.z]);
+    mapRef.current?.applyLinkedViewport(navigation.viewport, navigation.viewport.z);
+  }, [navigation]);
+
+  useEffect(() => {
+    const poi = navigation.poi;
+    if (!dataset || !poi) return;
+    if (!consumeLinkPoi(poi)) return;
+    if (selectedLandmark?.id === poi) {
+      mapRef.current?.applyLinkedViewport(selectedLandmark.coords, navigation.poiZoom);
+    }
+  }, [dataset, navigation, selectedLandmark, consumeLinkPoi]);
 
   /* 全局快捷键：/ 聚焦搜索框，Esc 关闭抽屉/退出工具，G 切换真实米制网格 */
   useEffect(() => {
