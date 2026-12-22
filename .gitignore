@@ -5,3 +5,6 @@ public/data/gtadb-landmarks-raw.json
 tsconfig.tsbuildinfo
 .DS_Store
 .env.local
+
+playwright-report/
+test-results/

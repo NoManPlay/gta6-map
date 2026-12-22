@@ -56,6 +56,10 @@ npm run dev
 | `build:data` | `npm run build:data` | Compile `public/data/landmarks-cn.json` from raw data, `blipRules.json`, and `zhTables.json` |
 | `tile:info` | `npm run tile:info` | Inspect Z0-Z6 tile counts, disk footprint, and meters-per-pixel stats under `public/tiles/day/` |
 
+### Browser regression tests
+
+`npx playwright install chromium` once, then `npm run test:e2e`. This builds with the GitHub Pages subpath, exercises 320px and 390px Chromium viewports with synthetic data, and blocks external fonts and tiles. It checks search, details, clipboard/prompt fallback, retry, opening the copied link in a fresh context, and conflicting asynchronous copy feedback. The same suite runs on pull requests and main pushes without deploying. It does not test native iPhone Safari or WeChat.
+
 ## Project Structure
 
 ```text
