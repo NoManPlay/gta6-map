@@ -56,6 +56,10 @@ npm run dev
 | `build:data` | `npm run build:data` | 结合原始数据、`blipRules.json` 与 `zhTables.json` 编译 `public/data/landmarks-cn.json` |
 | `tile:info` | `npm run tile:info` | 统计 `public/tiles/day/` 下 Z0-Z6 瓦片数量、磁盘占用与像素比例尺 |
 
+### 浏览器回归测试
+
+首次执行 `npx playwright install chromium`，之后执行 `npm run test:e2e`。以 GitHub Pages 子路径构建，使用固定的模拟数据测试 320px、390px Chromium 视口，并禁用外部字体和瓦片请求。覆盖搜索、详情、复制及手动复制回退、加载重试、新页面打开分享链接和异步复制反馈错序。PR 与 main 推送会运行同一套测试，不会发布页面。不能替代 iPhone Safari 或微信真机验证。
+
 ## 目录结构
 
 ```text

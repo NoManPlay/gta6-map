@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n 与 ./gtaBlipIcons
  * [OUTPUT]: 导出 PoiDetailDrawer 组件，以无胶囊墙的双语 GTA VI 地点情报卡展示键值属性、探索切换、Z6 微距、佛罗里达原型对照与附近 3 处真实地标
- * [POS]: 右侧/底部悬浮地点情报抽屉，承担单体地标双语查验、现实地理对照与邻近跳转交互
+ * [POS]: 右侧/底部悬浮地点情报抽屉，承担单体地标双语查验、现实地理对照与邻近跳转交互；复制反馈绑定当前地标和请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -76,6 +76,18 @@ export function PoiDetailDrawer({
 }: PoiDetailDrawerProps) {
   const { locale, t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const copyAttempt = useRef(0);
+  const copyTimer = useRef<number | undefined>(undefined);
+
+  // A selection change (including closing the drawer) invalidates in-flight feedback.
+  useLayoutEffect(() => {
+    setCopied(false);
+    return () => {
+      copyAttempt.current += 1;
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = undefined;
+    };
+  }, [landmark?.id]);
 
   const nearestList = useMemo(() => {
     if (!landmark || allLandmarks.length === 0) return [];
@@ -111,12 +123,24 @@ export function PoiDetailDrawer({
 
   const handleCopyLink = async () => {
     const url = onBuildShareUrl(landmark);
+    const attempt = ++copyAttempt.current;
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = undefined;
+    setCopied(false);
     try {
       await navigator.clipboard.writeText(url);
+      if (attempt !== copyAttempt.current) return;
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      copyTimer.current = window.setTimeout(() => {
+        if (attempt === copyAttempt.current) {
+          setCopied(false);
+          copyTimer.current = undefined;
+        }
+      }, 1800);
     } catch {
-      window.prompt(`${t.drawer.copyShareLink}:`, url);
+      if (attempt === copyAttempt.current) {
+        window.prompt(`${t.drawer.copyShareLink}:`, url);
+      }
     }
   };
 
