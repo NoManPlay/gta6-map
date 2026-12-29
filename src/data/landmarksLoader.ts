@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /**
  * [INPUT]: 依赖 ../types/map 的 LandmarksDataset、RealLandmark、RealAreaSummary、RealDistrictSummary、GameCoord，以及 ../utils/coords 的 gameDistanceMeters 与 Vite BASE_URL 环境变量
- * [OUTPUT]: 导出单例加载器 loadLandmarksDataset、多维检索 searchLandmarks、距视口距离排序 sortLandmarksByDistance、近邻查询 findNearestLandmarks 与坐标归属反查 findNearestAreaAt
+ * [OUTPUT]: 导出单例加载器 loadLandmarksDataset、多维检索 searchLandmarks、距视口距离排序 sortLandmarksByDistance、近邻查询 findNearestLandmarks、地点名称/现实原型不确定性判定 getLandmarkUncertainty 与坐标归属反查 findNearestAreaAt
  * [POS]: 前端数据访问与空间查询层，按 BASE_URL 自适应子路径加载地标数据，供 useMapState、Sidebar、PoiDetailDrawer 与 TelemetryFooter 调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -41,6 +41,23 @@ export function loadLandmarksDataset(): Promise<LandmarksDataset> {
       });
   }
   return cachedDatasetPromise;
+}
+
+/**
+ * GTADB 的未确认标签指现实世界匹配（须有地址）；名称尾部问号则是独立的游戏内名称状态。
+ * 兼容旧版数据里的确切拼写错误，不把未知名称、后续街区问号或无地址标签变成原型确认状态。
+ */
+export function getLandmarkUncertainty(
+  landmark: Pick<RealLandmark, 'rawTitle' | 'isNamed' | 'tags' | 'realWorldAddress'>,
+): { name: boolean; realWorldMatch: boolean } {
+  const name = landmark.rawTitle.split(',')[0].trim();
+  return {
+    name: landmark.isNamed && !/^[?"“]/.test(name) && name.endsWith('?'),
+    realWorldMatch: Boolean(landmark.realWorldAddress?.trim()) && landmark.tags.some(tag => {
+      const key = tag.trim().toLowerCase();
+      return key === 'unconfirmed' || key === 'uncomfirmed';
+    }),
+  };
 }
 
 /** 仅供单元测试重置加载缓存 */

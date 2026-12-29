@@ -106,7 +106,8 @@ export interface Messages {
   drawer: {
     closeAria: string;
     enterable: string;
-    unconfirmed: string;
+    nameUnconfirmed: string;
+    realWorldMatchUnconfirmed: string;
     statusCollected: string;
     statusPending: string;
     coordLabel: string;

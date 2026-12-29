@@ -104,7 +104,8 @@ export const EN_MESSAGES: Messages = {
   drawer: {
     closeAria: 'Close details',
     enterable: 'Enterable Interior',
-    unconfirmed: 'Unconfirmed',
+    nameUnconfirmed: 'In-game name unconfirmed',
+    realWorldMatchUnconfirmed: 'Real-world match unconfirmed',
     statusCollected: 'Collected',
     statusPending: 'Unexplored',
     coordLabel: 'Coordinates',
@@ -112,7 +113,7 @@ export const EN_MESSAGES: Messages = {
     zoomTargetValue: (z) => `Z${z} Tile View`,
     tagsLabel: 'Tags',
     floridaProtoHeading: 'Real-World Florida Reference',
-    floridaProtoHint: 'Real-world location identified by community frame matching.',
+    floridaProtoHint: 'Real-world reference based on community frame matching.',
     osmView: 'View on OpenStreetMap',
     nearestHeading: '3 Nearest Landmarks',
     markCollected: 'Mark Collected',

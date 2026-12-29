@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 public/data/landmarks-cn.json、./categories、./zhDictionary、./landmarksLoader 与 ../types/map
- * [OUTPUT]: 提供真实全量中文地标数据集 9+1 分类/28 雷达图标/LOD 优先级完整性校验、词典翻译回归测试与空间距离排序单测
+ * [OUTPUT]: 提供真实全量中文地标数据集 9+1 分类/28 雷达图标/LOD 优先级完整性校验、词典翻译、不确定性语义回归测试与空间距离排序单测
  * [POS]: src/data 自动化验证套件，由 vitest 执行以守卫数据、分类规则与空间查询逻辑正确性
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -17,6 +17,7 @@ import {
   resolveBlipInfo,
 } from './categories';
 import {
+  getLandmarkUncertainty,
   findNearestAreaAt,
   findNearestLandmarks,
   loadLandmarksDataset,
@@ -43,6 +44,24 @@ describe('GTADB tag compatibility', () => {
     for (const spelling of [tag, `#${tag}`]) {
       expect(resolveBlipInfo([generic, spelling], 'Example', true).blipType).toBe(tag);
     }
+  });
+});
+
+describe('landmark uncertainty', () => {
+  it.each([
+    ['Diamond Sands Hotel, Street', true, ['unconfirmed'], 'Candidate address', false, true],
+    ['Vice Tower?, Tequesta', true, [], 'Candidate address', true, false],
+    ['Metro Station, Downtown', true, ['unconfirmed'], '', false, false],
+    ['Sweetbay Inn, Capri', true, [' UNCOMFIRMED ', 'unconfirmed'], 'Candidate address', false, true],
+    ['Cafe?, Street', true, ['uncomfirmed'], 'Candidate address', true, true],
+    ['? (N), Region', false, [], '', false, false],
+    ['?, Region', false, [], '', false, false],
+    ['"Hamlet Park"?, Region', true, [], '', false, false],
+    ['El Encanto, ?, Region', true, [], 'A street?', false, false],
+    ['Cafe, Region', true, ['uncomfirmed-other'], 'Candidate address', false, false],
+    ['Cafe, Region', true, ['unconfirmed'], '   ', false, false],
+  ] as const)('keeps uncertainty scoped for %s', (rawTitle, isNamed, tags, realWorldAddress, name, realWorldMatch) => {
+    expect(getLandmarkUncertainty({ rawTitle, isNamed, tags: [...tags], realWorldAddress })).toEqual({ name, realWorldMatch });
   });
 });
 

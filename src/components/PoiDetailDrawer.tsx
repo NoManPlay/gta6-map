@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 react、lucide-react、../types/map、../utils/coords、../data/categories、../data/landmarksLoader、../i18n 与 ./gtaBlipIcons
- * [OUTPUT]: 导出 PoiDetailDrawer 组件，以无胶囊墙的双语 GTA VI 地点情报卡展示键值属性、探索切换、Z6 微距、佛罗里达原型对照与附近 3 处真实地标
+ * [OUTPUT]: 导出 PoiDetailDrawer 组件，以无胶囊墙的双语 GTA VI 地点情报卡展示键值属性、探索切换、Z6 微距、名称及现实原型待确认标签、佛罗里达原型对照与附近 3 处真实地标
  * [POS]: 右侧/底部悬浮地点情报抽屉，承担单体地标双语查验、现实地理对照与邻近跳转交互；复制反馈绑定当前地标和请求
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -16,7 +16,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { LANDMARK_CATEGORY_MAP } from '../data/categories';
-import { findNearestLandmarks } from '../data/landmarksLoader';
+import { findNearestLandmarks, getLandmarkUncertainty } from '../data/landmarksLoader';
 import {
   formatLocalizedTag,
   getCategoryLabel,
@@ -100,7 +100,7 @@ export function PoiDetailDrawer({
     const list: string[] = [];
     for (const rawTag of landmark.tags) {
       const norm = rawTag.trim().toLowerCase();
-      if (!norm || norm === 'enterable' || norm === 'unconfirmed') continue;
+      if (!norm || norm === 'enterable' || norm === 'unconfirmed' || norm === 'uncomfirmed') continue;
       const localized = formatLocalizedTag(rawTag, locale).trim();
       if (!localized || seen.has(localized)) continue;
       seen.add(localized);
@@ -120,6 +120,7 @@ export function PoiDetailDrawer({
   const categoryLabel = getCategoryLabel(landmark.category, locale);
   const osmUrl = buildSafeOsmUrl(landmark.realWorldLatLng, landmark.realWorldAddress);
   const hasRealWorldInfo = Boolean(landmark.realWorldAddress || landmark.realWorldLatLng);
+  const uncertainty = getLandmarkUncertainty(landmark);
 
   const handleCopyLink = async () => {
     const url = onBuildShareUrl(landmark);
@@ -178,10 +179,10 @@ export function PoiDetailDrawer({
                   </span>
                 </>
               )}
-              {landmark.isUnconfirmed && (
+              {uncertainty.name && (
                 <>
                   <span>·</span>
-                  <span className="text-[var(--accent-amber)]">{t.drawer.unconfirmed}</span>
+                  <span className="text-[var(--accent-amber)]">{t.drawer.nameUnconfirmed}</span>
                 </>
               )}
             </div>
@@ -290,6 +291,11 @@ export function PoiDetailDrawer({
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
               {t.drawer.floridaProtoHint}
             </p>
+            {uncertainty.realWorldMatch && (
+              <p className="mt-1 font-medium text-[var(--accent-amber)]">
+                {t.drawer.realWorldMatchUnconfirmed}
+              </p>
+            )}
 
             {landmark.realWorldAddress && (
               <p className="mt-1.5 break-words leading-relaxed text-[var(--text-secondary)]">

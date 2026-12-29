@@ -89,6 +89,7 @@ export interface RealLandmark {
   nameZh: string;
   isNamed: boolean;
   isEnterable: boolean;
+  /** 兼容早期数据集的聚合字段；界面按名称与现实匹配分别判定。 */
   isUnconfirmed: boolean;
   areaEn: string;
   areaZh: string;
