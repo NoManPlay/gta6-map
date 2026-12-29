@@ -104,7 +104,8 @@ export const ZH_MESSAGES: Messages = {
   drawer: {
     closeAria: '关闭详情',
     enterable: '可进入室内',
-    unconfirmed: '社区推测',
+    nameUnconfirmed: '游戏内名称待确认',
+    realWorldMatchUnconfirmed: '现实原型待确认',
     statusCollected: '已探索',
     statusPending: '待探索',
     coordLabel: '游戏坐标',
@@ -112,7 +113,7 @@ export const ZH_MESSAGES: Messages = {
     zoomTargetValue: (z) => `Z${z} 实景级`,
     tagsLabel: '类型标签',
     floridaProtoHeading: '现实佛罗里达取景参考',
-    floridaProtoHint: '基于社区实景比对定位的现实世界原型地点。',
+    floridaProtoHint: '基于社区实景比对的现实世界参考地点。',
     osmView: 'OpenStreetMap 查看',
     nearestHeading: '周边最近 3 处地标',
     markCollected: '标记已探索',

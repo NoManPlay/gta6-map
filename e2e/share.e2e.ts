@@ -19,7 +19,10 @@ const fixture: LandmarksDataset = {
   meta: { source: 'Synthetic browser-test fixture', license: 'MIT', totalCount: 2, namedCount: 2,
     enterableCount: 2, generatedAt: '2026-01-01T00:00:00Z' },
   areas: [],
-  landmarks: [marker('test-east', 'East Cafe', '东咖啡厅', 1200), marker('test-west', 'West Cafe', '西咖啡厅', 1300)],
+  landmarks: [
+    { ...marker('test-east', 'East Cafe', '东咖啡厅', 1200), rawTitle: 'East Cafe?, Test District', isUnconfirmed: true },
+    { ...marker('test-west', 'West Cafe', '西咖啡厅', 1300), tags: ['enterable', 'uncomfirmed'], realWorldAddress: 'Synthetic address' },
+  ],
 };
 
 async function routeFixture(context: BrowserContext, failOnce = false) {
@@ -175,4 +178,22 @@ test('a newer copy gets its own confirmation interval', async ({ page, context }
   await expect(success).toBeVisible({ timeout: 500 });
   await page.clock.fastForward(1000);
   await expect(page.getByRole('button', { name: 'Copy Share Link', exact: true })).toBeVisible();
+});
+
+test('shows distinct uncertainty labels in both languages', async ({ page, context }) => {
+  await routeFixture(context);
+  await seed(context);
+  for (const locale of ['en', 'zh'] as const) {
+    const name = locale === 'en' ? 'In-game name unconfirmed' : '游戏内名称待确认';
+    const match = locale === 'en' ? 'Real-world match unconfirmed' : '现实原型待确认';
+    await page.goto(base + '#gx=1200&gy=1000&z=6&poi=test-east&lang=' + locale);
+    await expect(page.getByRole('heading', { name: locale === 'en' ? 'East Cafe' : '东咖啡厅', exact: true })).toBeVisible();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await expect(page.getByText(match, { exact: true })).toHaveCount(0);
+    await page.goto(base + '#gx=1300&gy=1000&z=6&poi=test-west&lang=' + locale);
+    await expect(page.getByRole('heading', { name: locale === 'en' ? 'West Cafe' : '西咖啡厅', exact: true })).toBeVisible();
+    await expect(page.getByText(match, { exact: true })).toBeVisible();
+    await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+    await expect(page.getByText('uncomfirmed', { exact: true })).toHaveCount(0);
+  }
 });

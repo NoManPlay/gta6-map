@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 public/data/gtadb-landmarks-raw.json、src/data/zhTables.json 词表与 src/data/blipRules.json 分类规则（Node 原生 ESM，无外部依赖）
- * [OUTPUT]: 编译生成符合 GTA VI 9+1 分类与 28 实机雷达图标契约的 public/data/landmarks-cn.json 并输出全量分布统计
+ * [OUTPUT]: 编译生成符合 GTA VI 9+1 分类与 28 实机雷达图标契约的 public/data/landmarks-cn.json （含已知标签拼写归一化）并输出全量分布统计
  * [POS]: 离线数据编译脚本，确保 gtadb.org 原始数据与前端词典、分类规则 100% 同构、零坐标虚构
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
@@ -151,7 +151,8 @@ function cleanTags(rawTags) {
     if (tag.startsWith('//') || tag.startsWith('/')) continue;
     if (/^l\d+$/i.test(tag)) continue;
     if (tag.startsWith('@')) continue;
-    const key = tag.toLowerCase();
+    const normalized = tag.toLowerCase();
+    const key = normalized === 'uncomfirmed' ? 'unconfirmed' : normalized;
     if (!seen.has(key)) {
       seen.add(key);
       out.push(key);

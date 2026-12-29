@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 leaflet、../i18n（getLandmarkDisplayName、getLandmarkLocationLine、getMessages）、../types/map、../utils/coords（坐标换算与 escapeHtml 转义）与 ./gtaBlipIcons（28 种实机雷达剪影）
  * [OUTPUT]: 导出 GTA VI LOD 分层与像素半径邻近叠堆规划器（buildMarkerRenderPlan）、签名构造（buildBlipSignature）、实机剪影 DivIcon（createGtaBlipDivIcon）、双语提示绑定（bindBlipTooltip、bindCustomPinTooltip、bindMeasureVertexTooltip）与区域/路标/测距 DivIcon
- * [POS]: MapCanvas 的纯渲染辅助层，实现 Pause Map 三级 LOD、邻近优先叠堆（+N 角标）、zh/en 双语标注与防 XSS 标记构造
+ * [POS]: MapCanvas 的纯渲染辅助层，实现 Pause Map 三级 LOD、邻近优先叠堆（+N 角标）、zh/en 双语标注、名称与现实原型不确定性提示及防 XSS 标记构造
  * [PROTOCOL]: 变更时更新此头部，然后检查 GEMINI.md
  */
 
@@ -18,6 +18,7 @@ import type {
   RealAreaSummary,
   RealLandmark,
 } from '../types/map';
+import { getLandmarkUncertainty } from '../data/landmarksLoader';
 import { escapeHtml, gameToLatLng } from '../utils/coords';
 import { getBlipColor, getBlipSvgMarkup } from './gtaBlipIcons';
 
@@ -238,7 +239,8 @@ export function buildBlipTooltipHtml(
   locale: Locale = 'zh',
 ): string {
   const { landmark, stackCount, enterableStackedCount } = blip;
-  const msg = getMessages(locale).map;
+  const messages = getMessages(locale);
+  const msg = messages.map;
   const displayName = getLandmarkDisplayName(landmark, locale);
   const locationPart = getLandmarkLocationLine(landmark, locale);
 
@@ -246,9 +248,9 @@ export function buildBlipTooltipHtml(
   if (landmark.isEnterable) {
     flags.push(msg.enterableTag);
   }
-  if (landmark.isUnconfirmed) {
-    flags.push(msg.unconfirmedTag);
-  }
+  const uncertainty = getLandmarkUncertainty(landmark);
+  if (uncertainty.name) flags.push(messages.drawer.nameUnconfirmed);
+  if (uncertainty.realWorldMatch) flags.push(messages.drawer.realWorldMatchUnconfirmed);
   const flagsPart = flags.length > 0 ? ` · ${flags.join(' · ')}` : '';
 
   if (stackCount > 0) {
